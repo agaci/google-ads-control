@@ -1,4 +1,4 @@
-# Fase 1: a sincronização e a vigia das conversões
+# Fase 1: a sincronização, a vigia das conversões e as páginas da conta
 
 A primeira parte da fase 1 (24/12/2026). Os ecrãs passam a ler da nossa BD, e uma vigia olha todos os dias para o que
 falhou de 3 a 14/12: as conversões a deixarem de entrar na Google sem ninguém dar por isso.
@@ -9,14 +9,28 @@ falhou de 3 a 14/12: as conversões a deixarem de entrar na Google sem ninguém 
 `npm run worker`, ou `npm run worker -- --uma` para uma só volta. Lê a conta real, só para leitura, e escreve na BD
 local.
 
-| O quê | Quando | Operações |
-|-------|--------|-----------|
-| Campanhas, métricas de anteontem a hoje, acções de conversão, diagnóstico dos carregamentos | de hora a hora (`GADS_SYNC_MIN`) | 4 |
-| O mesmo, relendo os últimos 30 dias | uma vez por dia | 4 |
-| Primeira vez: 400 dias | uma vez | 4 |
-| A vigia | de 15 em 15 min, e depois de cada sincronização | 0 |
+Cada volta faz 10 consultas, e cada uma gasta 1 operação:
 
-Dá umas 100 operações por dia, das 2 880 do Explorer. A hora da última tentativa fica na BD, por isso um reinício do
+- o estado de agora das campanhas, dos grupos de anúncios e das palavras-chave;
+- as métricas por dia das campanhas, das palavras-chave e dos termos de pesquisa;
+- as métricas por hora;
+- o histórico de alterações;
+- as acções de conversão e o diagnóstico dos carregamentos (2 consultas).
+
+O que muda de uma volta para outra é quantos dias se lêem:
+
+| Volta | Quando | Dias lidos |
+|-------|--------|------------|
+| Da hora | de hora a hora (`GADS_SYNC_MIN`) | de anteontem a hoje (as alterações, os 2 últimos dias) |
+| Longa | uma vez por dia | os últimos 30 dias (as alterações, 29) |
+| Inicial | na primeira volta de cada parte | 400 dias; 90 nos termos e nas horas, que têm muitas linhas; 29 nas alterações, porque a Google só guarda 30 dias |
+
+A vigia corre de 15 em 15 minutos e depois de cada sincronização, sem gastar operações.
+
+Uma parte nova (como as palavras-chave, que se juntaram depois) faz a sua leitura inicial na primeira volta, seja qual
+for o tipo da volta (`estado.iniciadas`).
+
+Dá umas 250 operações por dia, das 2 880 do Explorer. A hora da última tentativa fica na BD, por isso um reinício do
 contentor não volta a gastar operações. Um trinco na BD (`trincos`) impede duas sincronizações ao mesmo tempo.
 
 Se abrir a página Ligação à Google, gasta uma operação. As outras páginas não gastam nenhuma.
@@ -27,6 +41,10 @@ Se abrir a página Ligação à Google, gasta uma operação. As outras páginas
 |----------|-----------|
 | `campanhas` | o estado de cada campanha: nome, estado, licitação, orçamento, estado principal |
 | `diasCampanha` | uma linha por campanha e dia: impressões, cliques, custo, conversões (no dia do clique e no da lead) |
+| `grupos`, `palavras` | o estado de agora dos grupos de anúncios e das palavras-chave (correspondência, estado, índice de qualidade) |
+| `diasPalavra`, `diasTermo` | por dia: cada palavra-chave, e cada termo de pesquisa com a palavra que o activou |
+| `horasCampanha` | por campanha, dia e hora (o mapa de calor de Hora e dia) |
+| `alteracoes` | o histórico de alterações da conta, com o antes e o depois de cada campo. Não se apaga: a Google só guarda 30 dias |
 | `accoesConversao` | as acções de conversão e o diagnóstico dos carregamentos da Google |
 | `sincronizacoes` | o registo de cada volta: partes, linhas, erros e operações (90 dias) |
 | `estado` | a última sincronização boa e a última vigia |
@@ -94,7 +112,21 @@ Cada envio fica em `envios` (90 dias) e aparece em Definições. Com `AVISOS_ENV
 
 O email usa o nodemailer 11.1.0. A versão da yourbox-next, a 7.0.13, tem falhas conhecidas no `npm audit` (uma alta).
 
+## As páginas da conta
+
+Todas lêem da nossa BD e não gastam operações.
+
+| Página | O que mostra |
+|--------|--------------|
+| Campanhas | Todas as campanhas, também as que estão em pausa, com o estado que o Google Ads mostra e porquê (por exemplo, "limitada pelo orçamento"). Por baixo de cada campanha, os grupos de anúncios, com as métricas somadas das palavras-chave. |
+| Palavras-chave | A correspondência, o estado, o índice de qualidade e as métricas. Há um filtro para as que gastam sem converter, e a lista das activas sem nenhuma impressão. |
+| Termos de pesquisa | Cada termo, com as palavras-chave que o activaram. O filtro "candidatos a negativa" mostra os que tiveram 2 cliques ou mais, nenhuma conversão e ainda não são negativas. Também se pode procurar por texto. |
+| Hora e dia | O mapa de calor dia da semana × hora, com a média por dia. Uma só cor, mais escura quanto maior o valor. Os totais ficam nas margens, e há uma tabela com todos os números. |
+| Histórico de alterações | Quem mudou o quê, quando e por onde (o site, o Editor, as recomendações, uma regra automática), com o antes e o depois. |
+
+Os períodos são os do Google Ads: "últimos N dias" acaba ontem. Os termos e as horas só vão até 90 dias para trás.
+
 ## O que falta
 
-- **Páginas** de campanhas, palavras-chave, termos de pesquisa, e de hora × dia da semana.
-- **Histórico de alterações** (`change_event`): quem mudou o quê na conta, como pausar uma campanha ou mudar um orçamento.
+- A página dos anúncios (RSA): os títulos, o estado de aprovação e o desempenho.
+- Uma página só dos alertas, com o histórico deles. Hoje os alertas abertos aparecem na Visão geral e em Conversões.

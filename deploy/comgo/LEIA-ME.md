@@ -18,7 +18,7 @@ túnel `comgo` da Cloudflare. Usa o Mongo da Yourbox (`yb-mongo-teste`): lê da 
    (o contentor corre com o utilizador `node` e tem de o conseguir ler).
 5. `docker compose up -d --build` (a primeira compilação demora uns minutos). Ver: `docker compose ps`,
    `docker logs --tail 50 yb-gads` e `docker logs --tail 50 yb-gads-worker`. O worker sincroniza logo ao arrancar (a
-   primeira vez traz 400 dias) e escreve no log uma linha por volta: `sincronização inicial ok, 4 operações`.
+   primeira vez traz 400 dias) e escreve no log uma linha por volta: `sincronização inicial ok, 10 operações`.
    Confirmar a BD do dashboard de leads: o registo dos pedidos ao CSV (`conversionExportLog`) tem de estar no mesmo
    Mongo. Se o `MONGODB_DB` do `yourbox-leads` não for `weby`, pô-lo em `MONGO_BD_LEADS` no `.env`. Se o
    dashboard de leads usar outro Mongo, a página Conversões diz "Sem registos para ler" e essa regra fica parada.

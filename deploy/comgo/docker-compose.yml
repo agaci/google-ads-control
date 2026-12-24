@@ -41,7 +41,9 @@ services:
       options: { max-size: 10m, max-file: '3' }
 
   # O worker (worker/index.ts): a mesma imagem com outro comando. De hora a hora lê da Google as campanhas, as métricas
-  # por dia e as acções de conversão (4 operações), e de 15 em 15 min corre a vigia das conversões (docs/fase1-vigia.md).
+  # por dia, as palavras-chave, os termos, as horas, as alterações e as acções de conversão (10 operações), e de 15 em
+  # 15 min corre a vigia das conversões e manda os alertas por email e push a quem estiver nas Definições
+  # (docs/fase1-vigia.md).
   # Só precisa da BD e da Google: fica só na rede da Yourbox, que tem saída para a internet.
   yb-gads-worker:
     build: { context: ../.., target: worker }
@@ -52,7 +54,7 @@ services:
       PERMITIR_BD_REMOTA: sim
       GADS_CONTA_SERVICO: /segredos/gads-conta-servico.json
       GADS_CLIENTE_ID: ${GADS_CLIENTE_ID:-244-927-7323}
-      # De quantos em quantos minutos sincroniza (mínimo 15). 60 dá umas 100 operações por dia, de 2 880.
+      # De quantos em quantos minutos sincroniza (mínimo 15). 60 dá umas 250 operações por dia, de 2 880.
       GADS_SYNC_MIN: ${GADS_SYNC_MIN:-60}
       # A BD onde o dashboard de leads guarda o registo dos pedidos ao CSV (conversionExportLog), se não for a weby.
       MONGO_BD_LEADS: ${MONGO_BD_LEADS:-}

@@ -10,7 +10,7 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   **decisões do Helder** (secção 7).
 - `docs/fase0-acessos.md`: o acesso à Google Ads API (conta de serviço, níveis de acesso).
 - `docs/entrada-yourbox.md`: o link a partir do backoffice (senha assinada de 60 s) e o que falta fazer na yourbox-next.
-- `docs/fase1-vigia.md`: o worker (sincronização de hora a hora), as colecções da `yb_gads` e as regras da vigia das
+- `docs/fase1-vigia.md`: o worker (sincronização de hora a hora), as colecções da `yb_gads`, as páginas e as regras da vigia das
   conversões.
 - `deploy/comgo/LEIA-ME.md`: a instalação no servidor.
 - Projectos vizinhos (ler; só mexer quando combinado):

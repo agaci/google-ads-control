@@ -9,11 +9,11 @@ export const MENU: GrupoMenu[] = [
     titulo: 'Conta',
     itens: [
       { titulo: 'Visão geral', icone: 'geral', href: '/' },
-      { titulo: 'Campanhas', icone: 'campanhas', fase: 1 },
-      { titulo: 'Palavras-chave', icone: 'palavras', fase: 1 },
-      { titulo: 'Termos de pesquisa', icone: 'termos', fase: 1 },
+      { titulo: 'Campanhas', icone: 'campanhas', href: '/campanhas' },
+      { titulo: 'Palavras-chave', icone: 'palavras', href: '/palavras' },
+      { titulo: 'Termos de pesquisa', icone: 'termos', href: '/termos' },
       { titulo: 'Anúncios', icone: 'anuncios', fase: 1 },
-      { titulo: 'Hora e dia', icone: 'horas', fase: 1 },
+      { titulo: 'Hora e dia', icone: 'horas', href: '/horas' },
     ],
   },
   {
@@ -21,7 +21,7 @@ export const MENU: GrupoMenu[] = [
     itens: [
       { titulo: 'Conversões', icone: 'conversoes', href: '/conversoes' },
       { titulo: 'Alertas', icone: 'alertas', fase: 1 },
-      { titulo: 'Histórico de alterações', icone: 'historico', fase: 1 },
+      { titulo: 'Histórico de alterações', icone: 'historico', href: '/historico' },
     ],
   },
   {

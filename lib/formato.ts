@@ -17,3 +17,8 @@ export function pct(parte: number, total: number): string {
 export function porCada(valor: number, n: number): string {
   return n > 0 ? EUR.format(valor / n) : '—';
 }
+
+/** Uma palavra-chave como o Google Ads a mostra: [exacta], "frase", ampla. */
+export function comCorrespondencia(texto: string, tipo: string): string {
+  return tipo === 'EXACT' ? '[' + texto + ']' : tipo === 'PHRASE' ? '"' + texto + '"' : texto;
+}

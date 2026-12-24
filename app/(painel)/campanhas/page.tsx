@@ -1,0 +1,143 @@
+// Campanhas: todas as campanhas (também as em pausa), com o estado que o Google Ads mostra, o orçamento, a licitação e
+// as métricas do período, e por baixo de cada uma os grupos de anúncios. Lê da nossa BD: não gasta quota.
+
+import { Periodos } from '../_comuns/Filtros';
+import { campanhasDoPeriodo, hojeNaConta, intervalo, lerPeriodo, NOMES, PERIODOS, type Campanha } from '@/lib/gads/campanhas';
+import { euros, inteiro, pct, porCada, umaCasa } from '@/lib/formato';
+import { gruposDoPeriodo, listaCampanhas, nomes, type LinhaGrupo } from '@/lib/leitura';
+import { diaCurto } from '@/lib/tempo';
+
+export const metadata = { title: 'Campanhas' };
+
+const tagEstado = (estado: string) => (
+  <span className={'ds-tag ' + (estado === 'ENABLED' ? 'ds-tag--ok' : estado === 'PAUSED' ? 'ds-tag--warn' : 'ds-tag--muted')}>{NOMES[estado] ?? estado}</span>
+);
+
+/** O porquê do estado principal (LIMITED, NOT_ELIGIBLE…), em texto curto. */
+const MOTIVOS: Record<string, string> = {
+  BUDGET_CONSTRAINED: 'limitada pelo orçamento',
+  BIDDING_STRATEGY_LEARNING: 'licitação em aprendizagem',
+  BIDDING_STRATEGY_LIMITED: 'licitação limitada',
+  BIDDING_STRATEGY_MISCONFIGURED: 'licitação mal configurada',
+  BIDDING_STRATEGY_CONSTRAINED: 'licitação condicionada',
+  CAMPAIGN_PAUSED: 'em pausa',
+  CAMPAIGN_REMOVED: 'removida',
+  CAMPAIGN_ENDED: 'terminada',
+  HAS_ADS_LIMITED_BY_POLICY: 'anúncios limitados pelas políticas',
+  HAS_ADS_DISAPPROVED: 'anúncios reprovados',
+  MOST_ADS_UNDER_REVIEW: 'anúncios em revisão',
+  MISSING_LEAD_FORM_EXTENSION: 'falta o formulário',
+  NOT_ELIGIBLE: 'não elegível',
+};
+
+/** Só nestas o CPC máximo do grupo conta (nas automáticas, a Google ignora-o). */
+const LICITACAO_MANUAL = new Set(['MANUAL_CPC', 'ENHANCED_CPC']);
+
+function Linha({ c, grupos, n }: { c: Campanha; grupos: LinhaGrupo[]; n: Awaited<ReturnType<typeof nomes>> }) {
+  const motivos = c.motivos.map((m) => MOTIVOS[m]).filter(Boolean);
+  return (
+    <>
+      <tr>
+        <td>
+          <span className="ds-nr">{c.nome}</span>
+          <div className="gc-sub">
+            {NOMES[c.tipo] ?? c.tipo} · {NOMES[c.licitacao] ?? c.licitacao}
+          </div>
+        </td>
+        <td>
+          {tagEstado(c.estado)}
+          {c.estado === 'ENABLED' && c.estadoPrimario && c.estadoPrimario !== 'ELIGIBLE' && (
+            <div className="gc-sub">
+              {NOMES[c.estadoPrimario] ?? c.estadoPrimario}
+              {motivos.length ? ': ' + motivos.join(', ') : ''}
+            </div>
+          )}
+        </td>
+        <td className="ds-num">{euros(c.orcamentoDia)}</td>
+        <td className="ds-num">{inteiro(c.impressoes)}</td>
+        <td className="ds-num">{inteiro(c.cliques)}</td>
+        <td className="ds-num">{pct(c.cliques, c.impressoes)}</td>
+        <td className="ds-num">{porCada(c.custo, c.cliques)}</td>
+        <td className="ds-num">{euros(c.custo)}</td>
+        <td className="ds-num">{umaCasa(c.conversoes)}</td>
+        <td className="ds-num">{pct(c.conversoes, c.cliques)}</td>
+        <td className="ds-num">{porCada(c.custo, c.conversoes)}</td>
+      </tr>
+      {grupos.map((g) => {
+        const doc = n.grupos.get(g.grupo);
+        return (
+          <tr key={g.grupo} className="gc-linha-grupo">
+            <td>
+              {doc?.nome ?? 'Grupo ' + g.grupo}
+              {doc && doc.estado !== 'ENABLED' && <span className="gc-sub-inline">{NOMES[doc.estado] ?? doc.estado}</span>}
+            </td>
+            <td className="gc-sub">{doc && doc.cpcMax > 0 && LICITACAO_MANUAL.has(c.licitacao) ? 'CPC máx. ' + euros(doc.cpcMax) : ''}</td>
+            <td />
+            <td className="ds-num">{inteiro(g.impressoes)}</td>
+            <td className="ds-num">{inteiro(g.cliques)}</td>
+            <td className="ds-num">{pct(g.cliques, g.impressoes)}</td>
+            <td className="ds-num">{porCada(g.custo, g.cliques)}</td>
+            <td className="ds-num">{euros(g.custo)}</td>
+            <td className="ds-num">{umaCasa(g.conversoes)}</td>
+            <td className="ds-num">{pct(g.conversoes, g.cliques)}</td>
+            <td className="ds-num">{porCada(g.custo, g.conversoes)}</td>
+          </tr>
+        );
+      })}
+    </>
+  );
+}
+
+export default async function Campanhas({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
+  const periodo = lerPeriodo((await searchParams).periodo);
+  const i = intervalo(periodo, hojeNaConta());
+  const [comMetricas, grupos, n] = await Promise.all([campanhasDoPeriodo(i), gruposDoPeriodo(i), nomes()]);
+
+  // As campanhas sem métricas no período também aparecem (a zeros), se não estiverem removidas.
+  const vistas = new Set(comMetricas.map((c) => c.id));
+  const semMetricas: Campanha[] = listaCampanhas(n)
+    .filter((c) => !vistas.has(c._id))
+    .map((c) => ({ id: c._id, nome: c.nome, estado: c.estado, tipo: c.tipo, licitacao: c.licitacao, orcamentoDia: c.orcamentoDia, estadoPrimario: c.estadoPrimario, motivos: c.motivos, impressoes: 0, cliques: 0, custo: 0, conversoes: 0 }));
+  const todas = [...comMetricas, ...semMetricas];
+  const gruposDe = (id: string) => grupos.filter((g) => g.campanha === id && (g.impressoes > 0 || g.custo > 0)).sort((a, b) => b.custo - a.custo);
+
+  return (
+    <>
+      <Periodos base="/campanhas" actual={periodo} />
+      <div className="ds-card">
+        <h2 className="ds-card-title">
+          <span className="ds-dot" />
+          Campanhas · {PERIODOS[periodo]} ({diaCurto(i.de)} a {diaCurto(i.ate)})
+        </h2>
+        <div className="ds-scroll">
+          <table className="ds-table">
+            <thead>
+              <tr>
+                <th>Campanha / grupo de anúncios</th>
+                <th>Estado</th>
+                <th className="ds-num">Orçamento/dia</th>
+                <th className="ds-num">Impressões</th>
+                <th className="ds-num">Cliques</th>
+                <th className="ds-num">CTR</th>
+                <th className="ds-num">CPC médio</th>
+                <th className="ds-num">Custo</th>
+                <th className="ds-num">Conv.</th>
+                <th className="ds-num">Taxa conv.</th>
+                <th className="ds-num">Custo/conv.</th>
+              </tr>
+            </thead>
+            <tbody>
+              {todas.map((c) => (
+                <Linha key={c.id} c={c} grupos={gruposDe(c.id)} n={n} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="ds-note">
+          Os números dos grupos de anúncios são a soma das palavras-chave deles. O estado e o orçamento são os de agora; as métricas, as do
+          período.
+        </p>
+      </div>
+    </>
+  );
+}

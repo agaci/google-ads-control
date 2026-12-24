@@ -865,3 +865,143 @@ h3 {
 .gc-campo .ds-label {
   margin: 0;
 }
+
+/* ---- Filtros das páginas da conta -------------------------------------------------------------------------------- */
+
+.gc-form-filtro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 16px;
+}
+
+.gc-form-filtro .ds-select {
+  width: auto;
+  min-width: 240px;
+  padding: 9px 12px;
+}
+
+.gc-form-filtro .ds-input {
+  width: auto;
+  min-width: 200px;
+  padding: 9px 12px;
+}
+
+.gc-form-filtro .gc-escolha {
+  padding: 0;
+}
+
+.gc-form-filtro .ds-btn {
+  padding: 9px 16px;
+}
+
+.gc-linha-grupo > td {
+  background: var(--ds-grey);
+  font-size: 13px;
+}
+
+.gc-linha-grupo > td:first-child {
+  padding-left: 28px;
+}
+
+.gc-mudanca {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.gc-mudanca s {
+  color: var(--ds-muted);
+}
+
+/* ---- Hora e dia: o mapa de calor --------------------------------------------------------------------------------- */
+
+.gc-calor {
+  border-collapse: separate;
+  border-spacing: 2px;
+  width: 100%;
+  min-width: 720px;
+  table-layout: fixed;
+}
+
+.gc-calor th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ds-muted);
+  text-align: left;
+  white-space: nowrap;
+  padding: 0 2px 4px;
+}
+
+.gc-calor tbody th {
+  width: 40px;
+  padding: 0 6px 0 0;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+.gc-calor td {
+  height: 28px;
+  border-radius: 4px;
+  background: var(--ds-grey);
+  cursor: default;
+}
+
+.gc-calor td.is-vazio {
+  background: var(--ds-grey);
+}
+
+.gc-calor td:hover,
+.gc-calor td:focus-visible {
+  outline: 2px solid var(--ds-ink);
+  outline-offset: -1px;
+}
+
+.gc-calor .gc-calor-total {
+  width: 72px;
+  background: none;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ds-text);
+  font-variant-numeric: tabular-nums;
+  padding-left: 8px;
+}
+
+.gc-calor thead .gc-calor-total {
+  color: var(--ds-muted);
+}
+
+.gc-calor-legenda {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--ds-muted);
+}
+
+.gc-calor-legenda span {
+  margin: 0 6px;
+}
+
+.gc-calor-legenda i {
+  display: inline-block;
+  width: 18px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.gc-calor-legenda i.is-vazio {
+  background: var(--ds-grey);
+  margin-left: 12px;
+}
+
+.gc-tabela-dados {
+  margin-top: 12px;
+}
+
+.gc-tabela-dados summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ds-muted);
+}

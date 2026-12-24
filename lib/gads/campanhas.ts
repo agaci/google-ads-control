@@ -6,7 +6,14 @@ import type { DocCampanha } from '../sync/consultas';
 import { diaLisboa, somarDias } from '../tempo';
 
 /** Os períodos, com o mesmo sentido que no Google Ads: "últimos N dias" acaba ontem. */
-export const PERIODOS = { LAST_7_DAYS: 'Últimos 7 dias', LAST_30_DAYS: 'Últimos 30 dias', THIS_MONTH: 'Este mês', LAST_MONTH: 'Mês passado' } as const;
+export const PERIODOS = {
+  LAST_7_DAYS: 'Últimos 7 dias',
+  LAST_14_DAYS: 'Últimos 14 dias',
+  LAST_30_DAYS: 'Últimos 30 dias',
+  LAST_90_DAYS: 'Últimos 90 dias',
+  THIS_MONTH: 'Este mês',
+  LAST_MONTH: 'Mês passado',
+} as const;
 export type Periodo = keyof typeof PERIODOS;
 export type Intervalo = { de: string; ate: string };
 
@@ -15,8 +22,12 @@ export function intervalo(periodo: Periodo, hoje: string): Intervalo {
   switch (periodo) {
     case 'LAST_7_DAYS':
       return { de: somarDias(hoje, -7), ate: somarDias(hoje, -1) };
+    case 'LAST_14_DAYS':
+      return { de: somarDias(hoje, -14), ate: somarDias(hoje, -1) };
     case 'LAST_30_DAYS':
       return { de: somarDias(hoje, -30), ate: somarDias(hoje, -1) };
+    case 'LAST_90_DAYS':
+      return { de: somarDias(hoje, -90), ate: somarDias(hoje, -1) };
     case 'THIS_MONTH':
       return { de: inicioMes, ate: hoje };
     case 'LAST_MONTH': {
@@ -108,6 +119,9 @@ export async function totaisDoPeriodo(i: Intervalo): Promise<Totais> {
 
 export const hojeNaConta = () => diaLisboa(new Date());
 
+/** O período de um ?periodo= (ou o de omissão). */
+export const lerPeriodo = (p: string | undefined, omissao: Periodo = 'LAST_30_DAYS'): Periodo => (p && p in PERIODOS ? (p as Periodo) : omissao);
+
 /** Nomes em português dos valores da Google que aparecem no ecrã. */
 export const NOMES: Record<string, string> = {
   ENABLED: 'Activa',
@@ -134,6 +148,39 @@ export const NOMES: Record<string, string> = {
   MISCONFIGURED: 'Mal configurada',
   PENDING: 'Pendente',
   ENDED: 'Terminada',
+  // Palavras-chave e termos
+  EXACT: 'Exacta',
+  PHRASE: 'Frase',
+  BROAD: 'Ampla',
+  RARELY_SERVED: 'Poucas pesquisas',
+  ADDED: 'Já é palavra-chave',
+  EXCLUDED: 'Já é negativa',
+  ADDED_EXCLUDED: 'Palavra e negativa',
+  NONE: '',
+  SEARCH_STANDARD: 'Pesquisa',
+  // Histórico
+  CAMPAIGN: 'Campanha',
+  AD_GROUP: 'Grupo de anúncios',
+  AD_GROUP_AD: 'Anúncio',
+  AD_GROUP_CRITERION: 'Palavra-chave ou critério',
+  CAMPAIGN_CRITERION: 'Critério da campanha',
+  CAMPAIGN_BUDGET: 'Orçamento',
+  AD_GROUP_BID_MODIFIER: 'Ajuste de licitação',
+  ASSET: 'Recurso',
+  CAMPAIGN_ASSET: 'Recurso da campanha',
+  AD_GROUP_ASSET: 'Recurso do grupo',
+  CUSTOMER_ASSET: 'Recurso da conta',
+  CREATE: 'Criou',
+  UPDATE: 'Mudou',
+  REMOVE: 'Removeu',
+  GOOGLE_ADS_EDITOR: 'Google Ads Editor',
+  GOOGLE_ADS_RECOMMENDATIONS: 'Recomendações da Google',
+  GOOGLE_ADS_AUTOMATED_RULE: 'Regra automática',
+  GOOGLE_ADS_SCRIPTS: 'Script',
+  GOOGLE_ADS_BULK_UPLOAD: 'Carregamento em massa',
+  SEARCH_ADS_360_SYNC: 'Search Ads 360',
+  INTERNAL_TOOL: 'Ferramenta da Google',
+  OTHER: 'Outro',
   // Acções de conversão e carregamentos
   UPLOAD_CLICKS: 'Importação de cliques',
   UPLOAD_CALLS: 'Importação de chamadas',

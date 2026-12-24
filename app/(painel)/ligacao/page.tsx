@@ -91,7 +91,7 @@ export default async function Ligacao() {
             </p>
           )}
           <p className="ds-note">
-            De hora a hora, 4 operações (campanhas, dias, acções de conversão, carregamentos); uma vez por dia relê os últimos 30 dias, porque as
+            De hora a hora, 10 operações (campanhas, grupos, palavras-chave, os dias, os termos, as horas, as alterações, as conversões); uma vez por dia relê os últimos 30 dias, porque as
             conversões importadas contam no dia do clique e mudam os dias de trás.
           </p>
         </div>

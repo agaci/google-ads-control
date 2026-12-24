@@ -1,13 +1,14 @@
-// A sincronização: vai buscar à Google o estado das campanhas, as métricas por dia e as acções de conversão com os
-// carregamentos, e guarda tudo na yb_gads. Os ecrãs lêem daí: rápidos, e sem gastar quota a cada visita.
+// A sincronização: vai buscar à Google o estado das campanhas, dos grupos e das palavras-chave, as métricas por dia
+// (campanhas, palavras, termos de pesquisa, horas), as acções de conversão com os carregamentos e o histórico de
+// alterações, e guarda tudo na yb_gads. Os ecrãs lêem daí: rápidos, e sem gastar quota a cada visita.
 //
-// Corre no worker (worker/index.ts), de hora a hora. Cada volta gasta 4 operações (campanhas, dias, acções,
-// carregamentos):
-//  - "hora": os dias de anteontem a hoje (as métricas chegam com umas 3 h de atraso e mudam durante o dia);
+// Corre no worker (worker/index.ts), de hora a hora. Cada volta gasta 10 operações, uma por consulta. O intervalo de
+// dias de cada uma depende da volta (JANELAS):
+//  - "hora": de anteontem a hoje (as métricas chegam com umas 3 h de atraso e mudam durante o dia);
 //  - "longa", uma vez por dia: os últimos 30 dias (as conversões importadas contam no dia do clique, por isso os dias
 //    de trás também mudam);
-//  - "inicial", na primeira vez: 400 dias, para haver com que comparar.
-// Dá cerca de 100 operações por dia, longe das 2 880 do Explorer.
+//  - "inicial", na primeira vez de cada parte: 400 dias (90 nos termos e nas horas, que são muitas linhas).
+// Dá cerca de 250 operações por dia, das 2 880 do Explorer.
 
 import type { AnyBulkWriteOperation, Document, Filter } from 'mongodb';
 import { dbGads } from '../db';
@@ -25,9 +26,38 @@ import {
   type DocCampanha,
   type DocDia,
 } from './consultas';
+import {
+  GAQL_GRUPOS,
+  GAQL_PALAVRAS,
+  gaqlAlteracoes,
+  gaqlDiasPalavra,
+  gaqlDiasTermo,
+  gaqlHoras,
+  paraAlteracao,
+  paraDiaPalavra,
+  paraDiaTermo,
+  paraGrupo,
+  paraHora,
+  paraPalavra,
+  type DocAlteracao,
+  type DocDiaPalavra,
+  type DocDiaTermo,
+  type DocGrupo,
+  type DocHora,
+  type DocPalavra,
+} from './estrutura';
 
 export type TipoSync = 'hora' | 'longa' | 'inicial';
-export const DIAS_POR_TIPO: Record<TipoSync, number> = { hora: 3, longa: 30, inicial: 400 };
+export type ParteComDias = 'dias' | 'palavras' | 'termos' | 'horas' | 'alteracoes';
+/** Quantos dias (até hoje) lê cada parte em cada tipo de volta. A Google só guarda 30 dias de alterações. */
+export const JANELAS: Record<ParteComDias, Record<TipoSync, number>> = {
+  dias: { hora: 3, longa: 30, inicial: 400 },
+  palavras: { hora: 3, longa: 30, inicial: 400 },
+  termos: { hora: 3, longa: 30, inicial: 90 },
+  horas: { hora: 3, longa: 30, inicial: 90 },
+  alteracoes: { hora: 2, longa: 29, inicial: 29 },
+};
+export const DIAS_POR_TIPO = JANELAS.dias;
 /** De quanto em quanto tempo se refaz a leitura longa. */
 const LONGA_CADA_MS = 20 * 3600_000;
 
@@ -39,6 +69,8 @@ export type EstadoSync = {
   ultimaOk?: Date;
   ultimaLonga?: Date;
   ultimoErro?: string | null;
+  /** As partes que já fizeram a leitura inicial (uma parte nova faz a sua na primeira volta, seja qual for). */
+  iniciadas?: Partial<Record<ParteComDias, Date>>;
 };
 
 const TTL_REGISTO_S = 90 * 24 * 3600;
@@ -50,6 +82,10 @@ export async function garantirIndices(): Promise<void> {
   const db = await dbGads();
   await Promise.all([
     db.collection('diasCampanha').createIndex({ data: 1 }),
+    db.collection('diasPalavra').createIndex({ data: 1 }),
+    db.collection('diasTermo').createIndex({ data: 1 }),
+    db.collection('horasCampanha').createIndex({ data: 1 }),
+    db.collection('alteracoes').createIndex({ em: -1 }),
     db.collection('sincronizacoes').createIndex({ inicio: -1 }),
     db.collection('sincronizacoes').createIndex({ fim: 1 }, { expireAfterSeconds: TTL_REGISTO_S, name: 'ttl_fim' }),
     db.collection('alertas').createIndex({ chave: 1 }, { unique: true, partialFilterExpression: { aberto: true }, name: 'um_aberto_por_chave' }),
@@ -130,11 +166,35 @@ export async function sincronizar(forcar?: TipoSync): Promise<Sincronizacao | nu
   return comTrinco('sync', 10 * 60_000, async () => {
     const db = await dbGads();
     const inicio = new Date();
-    const tipo = forcar ?? tipoDevido(await estadoSync(), inicio);
+    const estado = await estadoSync();
+    const tipo = forcar ?? tipoDevido(estado, inicio);
     const hoje = diaLisboa(inicio);
-    const de = somarDias(hoje, -(DIAS_POR_TIPO[tipo] - 1));
     const partes: Parte[] = [];
+    const iniciadas: ParteComDias[] = [];
     let operacoes = 0;
+    /** O primeiro dia a ler para uma parte; a que ainda não fez a leitura inicial, fá-la agora. */
+    const desde = (p: ParteComDias) => {
+      const inicial = tipo === 'inicial' || !estado?.iniciadas?.[p];
+      if (inicial) iniciadas.push(p);
+      return somarDias(hoje, -(JANELAS[p][inicial ? 'inicial' : tipo] - 1));
+    };
+    /** Uma parte com dias: lê o intervalo, guarda e apaga do intervalo as linhas que deixaram de vir. */
+    async function porDias<T extends Document & { _id: string; actualizado: Date; data: string }>(
+      nome: ParteComDias,
+      colecao: string,
+      gaql: (de: string, ate: string) => string,
+      para: (l: never, agora: Date) => T,
+    ): Promise<boolean> {
+      const de = desde(nome);
+      const ok = await parte(nome, partes, async () => {
+        operacoes++;
+        const docs = (await pesquisar(gaql(de, hoje), 180_000)).map((l) => para(l as never, inicio)).filter((d) => d._id && d.data);
+        await guardar<T>(colecao, docs, inicio, { data: { $gte: de, $lte: hoje } });
+        return docs.length;
+      });
+      if (!ok) iniciadas.splice(iniciadas.indexOf(nome), 1);
+      return ok;
+    }
 
     await parte('campanhas', partes, async () => {
       operacoes++;
@@ -143,13 +203,42 @@ export async function sincronizar(forcar?: TipoSync): Promise<Sincronizacao | nu
       return docs.length;
     });
 
-    const diasOk = await parte('dias', partes, async () => {
+    // Um dia que deixou de ter linha (ex.: o gasto foi corrigido para zero) sai; os dias fora do intervalo ficam.
+    const diasOk = await porDias<DocDia>('dias', 'diasCampanha', gaqlDias, paraDia);
+
+    await parte('grupos', partes, async () => {
       operacoes++;
-      const docs = (await pesquisar(gaqlDias(de, hoje), 120_000)).map((l) => paraDia(l, inicio)).filter((d) => d.campanha && d.data);
-      // Um dia que deixou de ter linha (ex.: o gasto foi corrigido para zero) sai; os dias fora do intervalo ficam.
-      await guardar<DocDia>('diasCampanha', docs, inicio, { data: { $gte: de, $lte: hoje } });
+      const docs = (await pesquisar(GAQL_GRUPOS)).map((l) => paraGrupo(l, inicio)).filter((d) => d._id);
+      await guardar<DocGrupo>('grupos', docs, inicio);
       return docs.length;
     });
+
+    await parte('palavras-chave', partes, async () => {
+      operacoes++;
+      const docs = (await pesquisar(GAQL_PALAVRAS, 120_000)).map((l) => paraPalavra(l, inicio)).filter((d) => d.grupo);
+      await guardar<DocPalavra>('palavras', docs, inicio);
+      return docs.length;
+    });
+
+    await porDias<DocDiaPalavra>('palavras', 'diasPalavra', gaqlDiasPalavra, paraDiaPalavra);
+    await porDias<DocDiaTermo>('termos', 'diasTermo', gaqlDiasTermo, paraDiaTermo);
+    await porDias<DocHora>('horas', 'horasCampanha', gaqlHoras, paraHora);
+
+    // As alterações não se apagam: a Google esquece-as ao fim de 30 dias, a nossa BD guarda-as.
+    {
+      const de = desde('alteracoes');
+      const ok = await parte('alterações', partes, async () => {
+        operacoes++;
+        const docs = (await pesquisar(gaqlAlteracoes(de, hoje), 120_000)).map((l) => paraAlteracao(l, inicio)).filter((d) => d._id);
+        if (docs.length) {
+          await (await dbGads())
+            .collection<DocAlteracao>('alteracoes')
+            .bulkWrite(docs.map((d) => ({ replaceOne: { filter: { _id: d._id }, replacement: d, upsert: true } })), { ordered: false });
+        }
+        return docs.length;
+      });
+      if (!ok) iniciadas.splice(iniciadas.indexOf('alteracoes'), 1);
+    }
 
     await parte('conversões', partes, async () => {
       operacoes += 2;
@@ -172,6 +261,7 @@ export async function sincronizar(forcar?: TipoSync): Promise<Sincronizacao | nu
           ultimoErro: falhas.length ? falhas.join(' | ') : null,
           ...(ok ? { ultimaOk: fim } : {}),
           ...(diasOk && tipo !== 'hora' ? { ultimaLonga: fim } : {}),
+          ...Object.fromEntries(iniciadas.map((p) => ['iniciadas.' + p, fim])),
         },
       },
       { upsert: true },
