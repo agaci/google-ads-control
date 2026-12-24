@@ -220,6 +220,13 @@ cá e os erros passam a ver-se no momento. As regras de que lead conta e quanto 
 `values` no dashboard de leads) continuam a ser dele: esta app pede-lhe a lista. No dia da passagem desliga-se a
 Programação do CSV, para nunca haver dois envios.
 
+**Mais decisões (24/12/2026, ao fechar a fase 1).**
+
+- **A ordem.** Instala-se no servidor antes da fase 3. A cópia local da weby tem só 12 leads, de Agosto, e nenhuma com
+  gclid; a fase 3 precisa dos dados de produção.
+- **A lista das leads.** Na fase 3, o Helder autorizou juntar ao dashboard de leads uma rota só de leitura, protegida
+  por segredo, que devolve a esta app as leads com o gclid e a data. Fica num ramo próprio, sem commit até ele rever.
+
 **Segurança das dependências.** O `npm audit` mostrou falhas no `next` até à 16.4.4 (moderadas) e no `mongodb` até à
 7.9 (uma crítica). Esta app arrancou já com o `next` 16.4.5 e o `mongodb` 7.10.1, que aceita o MongoDB 4.4 do servidor. A
 yourbox-next, em produção, ainda está com o 16.4.3 e o 7.7.0.
