@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.env
+.env*.local
+segredos
+deploy
+docs
+scripts
+tests
+*.tsbuildinfo
+*.stackdump

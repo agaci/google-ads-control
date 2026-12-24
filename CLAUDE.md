@@ -1,0 +1,57 @@
+# google-ads-control
+
+App à parte para acompanhar e controlar a conta Google Ads da Yourbox (`244-927-7323 Yourbox Lda`). Corre num contentor
+Docker no servidor do comgo, ao lado da Yourbox, em `https://ads.yourbox.pt`. Abre-se pelo link do backoffice da
+Yourbox ou com login directo. Só para os administradores da Yourbox.
+
+## Ler antes de começar
+
+- `docs/estudo-inicial.md`: o ponto de partida, o que estas plataformas fazem, a arquitectura, as fases e as
+  **decisões do Helder** (secção 7).
+- `docs/fase0-acessos.md`: o acesso à Google Ads API (conta de serviço, níveis de acesso).
+- `docs/entrada-yourbox.md`: o link a partir do backoffice (senha assinada de 60 s) e o que falta fazer na yourbox-next.
+- `deploy/comgo/LEIA-ME.md`: a instalação no servidor.
+- Projectos vizinhos (ler; só mexer quando combinado):
+  - `C:\projects\yourbox-next`: a plataforma, o modelo técnico e visual (o `CLAUDE.md` dela tem as regras de que
+    estas são herdeiras).
+  - `C:\projetos\dashboard-leads-control\app-dashboard-leads-control` (`leads.comgo.pt`): captura o gclid e envia as
+    conversões offline à Google por CSV (`GCLID_CONVERSOES.md`). Até à fase 3, **é ele que envia as conversões**. Esta
+    app só vigia.
+
+## Regras
+
+- **Nunca escrever na weby.** Esta app só lê da BD da Yourbox (`users`; na fase 3, leads e serviços). O que é dela fica
+  na `yb_gads`, no mesmo Mongo (fora da weby: não vai para o espelho).
+- **Nunca ligar à BD de produção em desenvolvimento.** Usa-se o Mongo 4.4 local da yourbox-next (porta 27018), e a app
+  recusa outro host sem `PERMITIR_BD_REMOTA=sim`.
+- **A conta Google Ads é real, mesmo em desenvolvimento.** Ler à vontade, dentro da quota. Escrever (fase 2) só numa
+  conta de teste, e sempre com pré-visualização (`validateOnly`), confirmação com o antes e o depois, e registo.
+- **Nada escreve sozinho** nas primeiras fases: os alertas, as regras e a IA informam e propõem; as pessoas decidem.
+- **Não mexer na licitação nem no CPA alvo sem conversões a entrar** (diagnóstico de 14/12/2026 no dashboard de leads).
+- **Uma só fonte de conversões para a Google.** Quando o envio passar para cá (fase 3), a Programação do CSV desliga-se
+  no mesmo dia.
+- **Quota**: no nível Explorer há 2 880 operações por 24 h (cada consulta conta uma; cada item alterado conta um). O
+  ecrã deve ler da nossa BD; ao vivo, só quando se pede ou depois de uma escrita.
+- **Prazos em todas as chamadas** à BD e à Google. As rotas nunca respondem 502 nem 504 (a Cloudflare troca-as pela
+  página de erro dela): BD ou Google sem resposta → 503.
+- Os POST verificam a origem (`origemValida`, `lib/http.ts`).
+- Os componentes `'use client'` não importam nada que importe `lib/db.ts`.
+- Textos em português de Portugal, sem emojis nos emails. Instruções para o Helder: passo a passo, numeradas. Nunca
+  pedir passwords nem chaves no chat.
+
+## Técnico
+
+- Next.js 16.4, React 19.3, TypeScript, driver `mongodb` 7.10 directo. Node 22 (`C:\Program Files\nodejs`; no Git Bash
+  desta máquina pode ser preciso `export PATH="/c/Program Files/nodejs:$PATH"`).
+- `npm run dev` → http://localhost:3400. Configuração em `.env.local` (copiar de `.env.example`). `npm test`,
+  `npm run typecheck`.
+- O `npm install` do zero falhou com "Cannot read properties of null (reading 'edgesOut')" (erro do npm 10). O
+  `package-lock.json` partiu do da yourbox-next; ao juntar dependências, `npm install <pacote>`.
+- Estilo: os tokens e as classes `.ds-*` do YourBox Design System, copiados para `app/globals.css` (sem o CSS do
+  Meteor). A casca é `.gc-*` (`app/_casca`). Antes de inventar uma classe, ver se existe no design system
+  (`C:\projects\yourbox-meteor\docs\design-system.md`).
+- Google Ads API por REST, sem biblioteca (`lib/gads/`): `pesquisar(gaql)` em `api.ts`, a conta de serviço em
+  `conta.ts`. A versão está em `VERSAO_API`: muda uma vez por ano (a v26 acaba em novembro de 2027). Os int64 (ids e
+  custos em micros) chegam em texto: `deMicros()`.
+- Sessões próprias (`lib/auth/sessoes.ts`), com a password no formato do Meteor (`lib/auth/meteor.ts`). Em cada pedido
+  confirma-se na weby que a pessoa continua administradora.

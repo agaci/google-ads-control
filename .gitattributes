@@ -1,0 +1,2 @@
+# Os scripts de shell têm de ficar em LF: em CRLF, o bash do servidor falha a corrê-los.
+*.sh text eol=lf

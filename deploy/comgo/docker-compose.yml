@@ -1,0 +1,47 @@
+# A app Google Ads no servidor do comgo, ao lado da Yourbox (C:\projects\yourbox-next\deploy\comgo, projecto yb-teste).
+#
+#   yb-gads   https://ads.yourbox.pt  (túnel da Cloudflare -> yb-gads:3400)
+#
+# Usa o Mongo da Yourbox (yb-mongo-teste) pela rede "interna" do compose dela: lê da weby (só leitura) e escreve na
+# base yb_gads. Não tem porta para fora: só o túnel chega a ele.
+#
+# Ficheiros que não vão para o git (passam-se à mão; ver LEIA-ME.md):
+#   .env                              REDE_TUNEL, ENTRADA_SEGREDO (ver .env.example)
+#   segredos/gads-conta-servico.json  a chave da conta de serviço da Google Ads
+
+name: yb-gads
+
+services:
+  yb-gads:
+    build: ../..
+    image: yb-gads
+    container_name: yb-gads
+    environment:
+      MONGO_URL: mongodb://yb-mongo-teste:27017/weby?replicaSet=rs0
+      # A BD é a do compose da Yourbox, não a deste PC: a app só aceita com isto.
+      PERMITIR_BD_REMOTA: sim
+      URL_APP: ${URL_APP:-https://ads.yourbox.pt}
+      URL_YOURBOX: ${URL_YOURBOX:-https://app.yourbox.pt}
+      # O mesmo valor no .env da Yourbox (yb-next-teste), para o link do backoffice (docs/entrada-yourbox.md).
+      ENTRADA_SEGREDO: ${ENTRADA_SEGREDO:-}
+      GADS_CONTA_SERVICO: /segredos/gads-conta-servico.json
+      GADS_CLIENTE_ID: ${GADS_CLIENTE_ID:-244-927-7323}
+      NODE_OPTIONS: --max-old-space-size=384
+    volumes:
+      - ./segredos:/segredos:ro
+    networks: [yourbox, tunel]
+    mem_limit: 512m
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+networks:
+  # A rede "interna" do compose da Yourbox (projecto yb-teste), onde está o yb-mongo-teste.
+  yourbox:
+    external: true
+    name: ${REDE_YOURBOX:-yb-teste_interna}
+  # A rede onde está o cloudflared, para o túnel chegar ao contentor pelo nome.
+  tunel:
+    external: true
+    name: ${REDE_TUNEL:?falta REDE_TUNEL no .env (ver .env.example)}

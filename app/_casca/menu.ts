@@ -1,0 +1,34 @@
+// O menu lateral. As secções das fases seguintes aparecem a cinzento, com a fase, para se ver o caminho
+// (docs/estudo-inicial.md, secção 6). Quando uma página fica pronta, ganha o href e perde a fase.
+
+export type ItemMenu = { titulo: string; icone: string; href?: string; fase?: number };
+export type GrupoMenu = { titulo: string; itens: ItemMenu[] };
+
+export const MENU: GrupoMenu[] = [
+  {
+    titulo: 'Conta',
+    itens: [
+      { titulo: 'Visão geral', icone: 'geral', href: '/' },
+      { titulo: 'Campanhas', icone: 'campanhas', fase: 1 },
+      { titulo: 'Palavras-chave', icone: 'palavras', fase: 1 },
+      { titulo: 'Termos de pesquisa', icone: 'termos', fase: 1 },
+      { titulo: 'Anúncios', icone: 'anuncios', fase: 1 },
+      { titulo: 'Hora e dia', icone: 'horas', fase: 1 },
+    ],
+  },
+  {
+    titulo: 'Vigilância',
+    itens: [
+      { titulo: 'Conversões', icone: 'conversoes', fase: 1 },
+      { titulo: 'Alertas', icone: 'alertas', fase: 1 },
+      { titulo: 'Histórico de alterações', icone: 'historico', fase: 1 },
+    ],
+  },
+  {
+    titulo: 'Sistema',
+    itens: [
+      { titulo: 'Ligação à Google', icone: 'ligacao', href: '/ligacao' },
+      { titulo: 'Definições', icone: 'definicoes', fase: 1 },
+    ],
+  },
+];

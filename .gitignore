@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Configuração local: tem o MONGO_URL e o caminho das chaves.
+.env
+.env*.local
+
+# Chaves (conta de serviço da Google, etc.): nunca pelo git.
+segredos/
+*.p8
+*conta-servico*.json
+
+# Registos de falha do Git Bash
+*.stackdump
+
+# Servidor (deploy/comgo): ficheiros que se passam à mão.
+deploy/comgo/segredos/
