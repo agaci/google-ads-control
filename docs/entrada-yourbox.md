@@ -5,60 +5,54 @@ Só para os administradores da Yourbox. Quem não vier pelo link entra em `/entr
 
 ## Como funciona
 
-1. O administrador carrega em "Google Ads" no menu do backoffice. O link aponta para uma rota da yourbox-next
-   (`/api/v1/backoffice/google-ads`), não directamente para esta app.
+1. O administrador carrega em "Google Ads" no menu do backoffice (secção Administração). O link abre num separador
+   novo e aponta para uma rota da yourbox-next (`/api/v1/backoffice/google-ads`), não directamente para esta app.
 2. Essa rota confirma a sessão da Yourbox e que a pessoa é administradora da Yourbox. Depois gera uma **senha de
-   entrada**, assinada com `ENTRADA_SEGREDO`, válida por 60 segundos e de uso único, e responde com um redireccionamento
-   303 para `<GADS_URL>/api/auth/entrada?t=<senha>`.
-3. Esta app confere a assinatura, o prazo e que a senha nunca foi usada (`yb_gads.entradasUsadas`). Volta a confirmar
-   na weby que a pessoa é administradora e abre uma sessão própria (cookie `gads_sessao`, 7 dias, guardada em
-   `yb_gads.sessoes`).
+   entrada**, assinada com `ENTRADA_SEGREDO_GADS`, válida por 60 segundos e de uso único, e responde com um
+   redireccionamento 303 para `<GADS_URL>/api/auth/entrada?t=<senha>`.
+3. Esta app confere a assinatura (com `ENTRADA_SEGREDO`, o mesmo valor), o prazo e que a senha nunca foi usada
+   (`yb_gads.entradasUsadas`). Volta a confirmar na weby que a pessoa é administradora e abre uma sessão própria (cookie
+   `gads_sessao`, 7 dias, guardada em `yb_gads.sessoes`).
 
 O token de sessão da Yourbox nunca passa num endereço, e uma sessão desta app não abre a plataforma Yourbox.
 
-Formato da senha (`lib/auth/entrada.ts`, com testes em `tests/unit/entrada.test.ts`):
+Formato da senha (`lib/auth/entrada.ts` aqui, `lib/backoffice/googleAds.ts` lá, com testes dos dois lados):
 
 ```
 base64url(JSON {u: <_id na weby>, exp: <agora + 60 000 ms>, n: <16 bytes ao acaso, base64url>})
-  + "." + base64url(HMAC-SHA256(primeira parte, ENTRADA_SEGREDO))
+  + "." + base64url(HMAC-SHA256(primeira parte, segredo))
 ```
 
-## O que falta fazer na yourbox-next
+## O lado da yourbox-next
 
-**Ainda não está feito.** Mexe noutro repositório, que está em produção: fica à espera do aval do Helder.
+Feito a 24/12/2026 no ramo `feat/link-google-ads`, no worktree `C:\projects\yourbox-next\.wt-google-ads` (a partir do
+`main`). **Ainda sem commit**, à espera da revisão do Helder.
 
-1. Variáveis no `.env.example` e no compose (`deploy/comgo/docker-compose.yml`, serviço `yb-next-teste`):
-   `ENTRADA_SEGREDO_GADS` (o mesmo valor do `ENTRADA_SEGREDO` desta app) e `GADS_URL` (`https://ads.yourbox.pt`).
-2. A rota `app/api/v1/backoffice/google-ads/route.ts`:
+| Ficheiro | O quê |
+|----------|-------|
+| `lib/backoffice/googleAds.ts` (novo) | `senhaGoogleAds()` e `entradaGoogleAds()`: assina a senha e monta o endereço |
+| `app/api/v1/backoffice/google-ads/route.ts` (novo) | a rota do link: sem sessão → `/entrar`; sem permissão ou sem configuração → `/backoffice` |
+| `lib/backoffice/menu.ts` | `podeUsarGoogleAds()`: administrador da Yourbox, permissão `googleAds`, e só com `GADS_URL` e o segredo configurados; o item fica na secção Administração |
+| `lib/backoffice/rotas.ts` | `googleAds` → `/api/v1/backoffice/google-ads` |
+| `lib/backoffice/menuCatalogo.ts` | `googleAds` no catálogo, para se poder tirar a permissão na ficha do utilizador |
+| `app/backoffice/_casca/Casca.tsx` | os links do menu para rotas da API são `<a target="_blank">` e nunca `<Link>`: o `<Link>` pré-carrega o endereço, e cada pré-carregamento gastava uma senha |
+| `tests/unit/googleAds.test.ts` (novo) | quem vê o item, o formato da senha, o endereço |
+| `.env.example`, `deploy/comgo/docker-compose.yml`, `CLAUDE.md` | as variáveis `GADS_URL` e `ENTRADA_SEGREDO_GADS`, e a secção "A app Google Ads" |
 
-   ```ts
-   import { createHmac, randomBytes } from 'node:crypto';
-   import { cookies } from 'next/headers';
-   import { NextResponse } from 'next/server';
-   import { COOKIE_SESSAO } from '@/lib/auth/pedido';
-   import { utilizadorDoToken } from '@/lib/auth/sessoes';
-   import { papel } from '@/lib/backoffice/menu';
-   import { urlPublica } from '@/lib/env';
+Verificado em desenvolvimento, com as duas apps a correr sobre a cópia local:
 
-   // O link "Google Ads" do menu: uma senha de 60 s, de uso único, para a app Google Ads (docs/entrada-yourbox.md lá).
-   export async function GET() {
-     const segredo = process.env.ENTRADA_SEGREDO_GADS;
-     const destino = process.env.GADS_URL;
-     const u = await utilizadorDoToken((await cookies()).get(COOKIE_SESSAO)?.value);
-     if (!u) return NextResponse.redirect(new URL('/entrar', urlPublica()), 303);
-     const admin = papel(u) === 'Administrator' && u.profile?.companyProvider === 'Yourbox';
-     if (!admin || !segredo || segredo.length < 32 || !destino) return NextResponse.redirect(new URL('/backoffice', urlPublica()), 303);
-     const parte = Buffer.from(JSON.stringify({ u: u._id, exp: Date.now() + 60_000, n: randomBytes(16).toString('base64url') })).toString('base64url');
-     const senha = parte + '.' + createHmac('sha256', segredo).update(parte).digest('base64url');
-     const r = NextResponse.redirect(destino.replace(/\/+$/, '') + '/api/auth/entrada?t=' + senha, 303);
-     r.headers.set('Cache-Control', 'no-store');
-     r.headers.set('Referrer-Policy', 'no-referrer');
-     return r;
-   }
-   ```
+- typecheck sem erros;
+- os 131 ficheiros de testes passam (935 testes);
+- o item aparece no menu como link para um separador novo;
+- o link abre a Visão geral desta app já com sessão;
+- o mesmo link outra vez dá "link já usado";
+- sem sessão na Yourbox, vai para `/entrar`.
 
-3. O item no menu (`lib/backoffice/menu.ts`): "Google Ads", só para administradores da Yourbox, a abrir
-   `/api/v1/backoffice/google-ads` num separador novo. Na casca, como link normal (`<a>`), não como `<Link>` do Next.
-4. Verificar em desenvolvimento: as duas apps a correr (3100 e 3400) com o mesmo segredo nos dois `.env.local`.
-   Carregar no item do menu deve abrir a Visão geral desta app já com sessão. Abrir o mesmo endereço segunda vez deve
-   dar "link já usado".
+## Pôr em produção (depois do commit e do merge na yourbox-next)
+
+1. Gerar o segredo no servidor: `openssl rand -base64 36`.
+2. Pô-lo nos dois `.env`:
+   - `ENTRADA_SEGREDO_GADS=` em `~/yourbox-next/deploy/comgo/.env`;
+   - `ENTRADA_SEGREDO=` em `~/google-ads-control/deploy/comgo/.env`.
+3. Actualizar a Yourbox: `git pull` e `docker compose up -d --build yb-next-teste`.
+4. Com a app Google Ads também no ar, o item "Google Ads" aparece aos administradores da Yourbox.
