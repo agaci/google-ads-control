@@ -1,12 +1,20 @@
-// Ligação à Google: o diagnóstico passo a passo da fase 0 (docs/fase0-acessos.md).
+// Ligação à Google: o diagnóstico passo a passo da fase 0 (docs/fase0-acessos.md), a sincronização do worker e a
+// quota gasta.
 
 import { diagnosticar } from '@/lib/gads/diagnostico';
+import { LIMITE_EXPLORER, operacoes24h } from '@/lib/gads/quota';
+import { inteiro } from '@/lib/formato';
+import { estadoSync, ultimasSincronizacoes } from '@/lib/sync/sincronizar';
+import { haQuanto, quando } from '@/lib/tempo';
 
 export const metadata = { title: 'Ligação à Google' };
 
+const TIPOS = { hora: 'da hora', longa: '30 dias', inicial: 'inicial' } as const;
+
 export default async function Ligacao() {
-  const d = await diagnosticar();
+  const [d, sync, voltas, ops] = await Promise.all([diagnosticar(), estadoSync(), ultimasSincronizacoes(8), operacoes24h()]);
   const tudoOk = d.passos.length === 4 && d.passos.every((p) => p.ok);
+  const syncAtrasada = !sync?.ultimaOk || Date.now() - sync.ultimaOk.getTime() > 3 * 3600_000;
 
   return (
     <div className="ds-grid">
@@ -28,6 +36,65 @@ export default async function Ligacao() {
           </ol>
           {d.conta?.teste && <p className="ds-note ds-note--warn">Esta é uma conta de teste da Google, não a conta real.</p>}
         </div>
+
+        <div className="ds-card">
+          <h2 className="ds-card-title">
+            <span className="ds-dot" style={syncAtrasada ? { background: '#f0ad4e' } : undefined} />
+            Sincronização
+          </h2>
+          <p className="ds-stats">
+            <span className="ds-stat">
+              Última completa <b>{quando(sync?.ultimaOk)}</b> ({haQuanto(sync?.ultimaOk)})
+            </span>
+            <span className="ds-stat">
+              Última tentativa <b>{quando(sync?.ultimaTentativa)}</b>
+            </span>
+            <span className="ds-stat">
+              Últimos 30 dias relidos <b>{haQuanto(sync?.ultimaLonga)}</b>
+            </span>
+          </p>
+          {sync?.ultimoErro && <p className="ds-erro">{sync.ultimoErro}</p>}
+          {voltas.length > 0 ? (
+            <div className="ds-scroll">
+              <table className="ds-table">
+                <thead>
+                  <tr>
+                    <th>Início</th>
+                    <th>Leitura</th>
+                    <th className="ds-num">Operações</th>
+                    <th className="ds-num">Duração</th>
+                    <th>Partes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {voltas.map((v) => (
+                    <tr key={v.inicio.toISOString()}>
+                      <td>{quando(v.inicio)}</td>
+                      <td>{TIPOS[v.tipo]}</td>
+                      <td className="ds-num">{v.operacoes}</td>
+                      <td className="ds-num">{((v.fim.getTime() - v.inicio.getTime()) / 1000).toLocaleString('pt-PT', { maximumFractionDigits: 1 })} s</td>
+                      <td>
+                        {v.partes.map((p) => (
+                          <span key={p.nome} className={'ds-tag ' + (p.ok ? 'ds-tag--ok' : 'ds-tag--danger')} title={p.erro} style={{ marginRight: 4 }}>
+                            {p.nome} {p.ok ? p.linhas : 'erro'}
+                          </span>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="ds-note">
+              Ainda nenhuma. É o worker que sincroniza: no servidor, o contentor <code>yb-gads-worker</code>; no PC, <code>npm run worker</code>.
+            </p>
+          )}
+          <p className="ds-note">
+            De hora a hora, 4 operações (campanhas, dias, acções de conversão, carregamentos); uma vez por dia relê os últimos 30 dias, porque as
+            conversões importadas contam no dia do clique e mudam os dias de trás.
+          </p>
+        </div>
       </div>
       <div className="ds-col-4">
         <div className="ds-card">
@@ -38,11 +105,15 @@ export default async function Ligacao() {
           <p className="ds-kv">
             Versão da API: <b>{d.versao}</b>
           </p>
-          <p className="ds-note">
-            O nível de acesso é o do projecto Google Cloud da conta de serviço. No Explorer há 2 880 operações por 24 horas (cada
-            consulta conta uma). O Planeador de Palavras-chave e a faturação só ficam disponíveis no nível Basic.
+          <p className="ds-kv">
+            Operações nas últimas 24 h: <b>{inteiro(ops)}</b> de {inteiro(LIMITE_EXPLORER)}
           </p>
-          <p className="ds-note">Abrir esta página gasta uma operação.</p>
+          <p className="ds-note">
+            O nível de acesso é o do projecto Google Cloud da conta de serviço. No Explorer há 2 880 operações por 24 horas (cada consulta conta
+            uma). O Planeador de Palavras-chave e a faturação só ficam disponíveis no nível Basic. A conta das operações é nossa: a Google não diz
+            quanto falta.
+          </p>
+          <p className="ds-note">Abrir esta página gasta uma operação. As outras páginas lêem da nossa BD.</p>
         </div>
       </div>
     </div>

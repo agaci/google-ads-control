@@ -10,6 +10,8 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   **decisões do Helder** (secção 7).
 - `docs/fase0-acessos.md`: o acesso à Google Ads API (conta de serviço, níveis de acesso).
 - `docs/entrada-yourbox.md`: o link a partir do backoffice (senha assinada de 60 s) e o que falta fazer na yourbox-next.
+- `docs/fase1-vigia.md`: o worker (sincronização de hora a hora), as colecções da `yb_gads` e as regras da vigia das
+  conversões.
 - `deploy/comgo/LEIA-ME.md`: a instalação no servidor.
 - Projectos vizinhos (ler; só mexer quando combinado):
   - `C:\projects\yourbox-next`: a plataforma, o modelo técnico e visual (o `CLAUDE.md` dela tem as regras de que
@@ -52,6 +54,11 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   (`C:\projects\yourbox-meteor\docs\design-system.md`).
 - Google Ads API por REST, sem biblioteca (`lib/gads/`): `pesquisar(gaql)` em `api.ts`, a conta de serviço em
   `conta.ts`. A versão está em `VERSAO_API`: muda uma vez por ano (a v26 acaba em novembro de 2027). Os int64 (ids e
-  custos em micros) chegam em texto: `deMicros()`.
+  custos em micros) chegam em texto: `deMicros()`. Cada pedido soma uma operação em `quota` (`lib/gads/quota.ts`).
+- O worker (`worker/index.ts`, junto pelo rolldown em `.worker/worker.mjs`): `npm run worker`, ou
+  `npm run worker -- --uma` para uma volta. Sincroniza para a `yb_gads` (`lib/sync/`) e corre a vigia (`lib/vigia/`).
+  As páginas lêem da BD; só a Ligação à Google vai à Google ao vivo. As regras da vigia são puras (testes com datas
+  fixas); as datas andam no fuso da conta (`lib/tempo.ts`, Europe/Lisbon).
+- O registo dos pedidos da Google ao CSV (`conversionExportLog`) é do dashboard de leads: só se lê (`dbLeads()`).
 - Sessões próprias (`lib/auth/sessoes.ts`), com a password no formato do Meteor (`lib/auth/meteor.ts`). Em cada pedido
   confirma-se na weby que a pessoa continua administradora.

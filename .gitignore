@@ -18,3 +18,4 @@ segredos/
 
 # Servidor (deploy/comgo): ficheiros que se passam à mão.
 deploy/comgo/segredos/
+.worker/

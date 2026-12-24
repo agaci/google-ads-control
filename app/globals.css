@@ -714,3 +714,80 @@ h3 {
   background: var(--ds-ink);
   color: #fff;
 }
+
+/* ---- Fase 1: alertas, variações, tabelas da vigia -------------------------------------------------------------- */
+
+.gc-alertas-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gc-alerta {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+  border-top: 1px solid var(--ds-line);
+}
+
+.gc-alerta:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.gc-alerta .ds-tag {
+  flex: none;
+  margin-top: 1px;
+}
+
+.gc-alerta b {
+  color: var(--ds-ink);
+}
+
+.gc-alerta p {
+  margin: 4px 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.gc-alerta small {
+  color: var(--ds-muted);
+  font-size: 12px;
+  display: block;
+}
+
+.gc-var {
+  font-size: 11px;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gc-sub {
+  color: var(--ds-muted);
+  font-size: 12px;
+}
+
+.gc-sub-inline {
+  color: var(--ds-muted);
+  font-size: 12px;
+  margin-left: 6px;
+}
+
+.gc-mau {
+  color: var(--ds-danger);
+}
+
+.ds-table > tbody > tr.gc-fraco > td {
+  color: var(--ds-muted);
+}
+
+.gc-bloco + .gc-bloco {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ds-line);
+}
+
+.gc-bloco .ds-stats {
+  margin-bottom: 10px;
+}

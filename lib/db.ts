@@ -46,8 +46,17 @@ export async function dbGads(): Promise<Db> {
   return (await cliente()).db(process.env.MONGO_BD_GADS || 'yb_gads');
 }
 
+/**
+ * A BD onde o dashboard de leads (leads.comgo.pt) guarda o registo dos pedidos ao CSV das conversões
+ * (conversionExportLog). Só leitura. Por omissão, a da Yourbox (o MONGODB_DB dele, weby).
+ */
+export async function dbLeads(): Promise<Db> {
+  const c = await cliente();
+  return process.env.MONGO_BD_LEADS ? c.db(process.env.MONGO_BD_LEADS) : c.db();
+}
+
 /** Opções de leitura com prazo: `col.find(q, comPrazo({ projection }))`. */
-export function comPrazo<T extends Document>(opcoes?: T): T & { maxTimeMS: number } {
+export function comPrazo<const T extends Document>(opcoes?: T): T & { maxTimeMS: number } {
   return { maxTimeMS: MAX_TIME_MS, ...(opcoes as T) };
 }
 

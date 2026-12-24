@@ -10,6 +10,7 @@
 // pelo worker) e só ir ao Google ao vivo depois de uma escrita ou quando se pede.
 
 import { clienteId, tokenDeAcesso } from './conta';
+import { contarOperacoes } from './quota';
 
 export const VERSAO_API = 'v26';
 const BASE = 'https://googleads.googleapis.com/' + VERSAO_API;
@@ -55,9 +56,11 @@ export function lerFalha(corpo: unknown, estadoHttp: number, requestId: string |
 }
 
 async function pedir(caminho: string, corpo: unknown, prazoMs: number): Promise<unknown> {
+  const token = await tokenDeAcesso();
+  void contarOperacoes(1);
   const r = await fetch(BASE + caminho, {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + (await tokenDeAcesso()), 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(corpo),
     signal: AbortSignal.timeout(prazoMs),
   });

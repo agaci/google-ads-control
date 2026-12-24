@@ -19,7 +19,7 @@ export const MENU: GrupoMenu[] = [
   {
     titulo: 'Vigilância',
     itens: [
-      { titulo: 'Conversões', icone: 'conversoes', fase: 1 },
+      { titulo: 'Conversões', icone: 'conversoes', href: '/conversoes' },
       { titulo: 'Alertas', icone: 'alertas', fase: 1 },
       { titulo: 'Histórico de alterações', icone: 'historico', fase: 1 },
     ],

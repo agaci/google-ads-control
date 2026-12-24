@@ -1,6 +1,6 @@
 # A app Google Ads no servidor do comgo
 
-Um contentor, `yb-gads`, ao lado dos da Yourbox, no Ubuntu (WSL) do servidor. Publicado em `https://ads.yourbox.pt` pelo
+Dois contentores, `yb-gads` (a app) e `yb-gads-worker` (a sincronização com a Google e a vigia das conversões), ao lado dos da Yourbox, no Ubuntu (WSL) do servidor. Publicado em `https://ads.yourbox.pt` pelo
 túnel `comgo` da Cloudflare. Usa o Mongo da Yourbox (`yb-mongo-teste`): lê da `weby` e escreve na `yb_gads`.
 
 ## Primeira instalação
@@ -15,12 +15,16 @@ túnel `comgo` da Cloudflare. Usa o Mongo da Yourbox (`yb-mongo-teste`): lê da 
 4. A chave da Google: `mkdir -p segredos` e copiar para lá o ficheiro JSON da conta de serviço com o nome
    `gads-conta-servico.json` (passo 7 de `docs/fase0-acessos.md`). Depois: `chmod 644 segredos/gads-conta-servico.json`
    (o contentor corre com o utilizador `node` e tem de o conseguir ler).
-5. `docker compose up -d --build` (a primeira compilação demora uns minutos). Ver: `docker compose ps` e
-   `docker logs --tail 50 yb-gads`.
+5. `docker compose up -d --build` (a primeira compilação demora uns minutos). Ver: `docker compose ps`,
+   `docker logs --tail 50 yb-gads` e `docker logs --tail 50 yb-gads-worker`. O worker sincroniza logo ao arrancar (a
+   primeira vez traz 400 dias) e escreve no log uma linha por volta: `sincronização inicial ok, 4 operações`.
+   Confirmar a BD do dashboard de leads: o registo dos pedidos ao CSV (`conversionExportLog`) tem de estar no mesmo
+   Mongo. Se o `MONGODB_DB` do `yourbox-leads` não for `weby`, pô-lo em `MONGO_BD_LEADS` no `.env`. Se o
+   dashboard de leads usar outro Mongo, a página Conversões diz "Sem registos para ler" e essa regra fica parada.
 6. Na Cloudflare (túnel `comgo` → Routes → Add route → Published application): `ads.yourbox.pt` → `http://yb-gads:3400`.
    Recomendo protegê-lo também com o Cloudflare Access (só os emails dos administradores), como o `espelho.yourbox.pt`.
 7. Abrir `https://ads.yourbox.pt/ligacao`, entrar com o email e a password da Yourbox, e ver se os quatro passos estão
-   a verde.
+   a verde e se a Sincronização mostra a primeira volta.
 
 ## Actualizar
 
@@ -28,6 +32,8 @@ túnel `comgo` da Cloudflare. Usa o Mongo da Yourbox (`yb-mongo-teste`): lê da 
 
 ## Se algo correr mal
 
-- `docker logs --tail 100 yb-gads`: os erros da app e da Google ficam aqui.
+- `docker logs --tail 100 yb-gads`: os erros da app ficam aqui.
+- `docker logs --tail 100 yb-gads-worker`: cada sincronização, as operações gastas, e cada alerta que abre ou fecha.
+- `docker exec yb-gads-worker node .worker/worker.mjs --uma --longa`: uma volta já, relendo os últimos 30 dias.
 - A página `/ligacao` diz em que passo falha a ligação à Google, e o que fazer.
 - `/api/saude` responde `{"ok":true}` se a app e a BD estiverem bem.
