@@ -1,7 +1,10 @@
 // Campanhas: todas as campanhas (também as em pausa), com o estado que o Google Ads mostra, o orçamento, a licitação e
 // as métricas do período, e por baixo de cada uma os grupos de anúncios. Lê da nossa BD: não gasta quota.
 
+import Alterar from '../_comuns/Alterar';
+import { AvisoEscrita } from '../_comuns/AvisoEscrita';
 import { Periodos } from '../_comuns/Filtros';
+import { estadoEscrita } from '@/lib/escrita/guarda';
 import { campanhasDoPeriodo, hojeNaConta, intervalo, lerPeriodo, NOMES, PERIODOS, type Campanha } from '@/lib/gads/campanhas';
 import { euros, inteiro, pct, porCada, umaCasa } from '@/lib/formato';
 import { gruposDoPeriodo, listaCampanhas, nomes, type LinhaGrupo } from '@/lib/leitura';
@@ -33,7 +36,17 @@ const MOTIVOS: Record<string, string> = {
 /** Só nestas o CPC máximo do grupo conta (nas automáticas, a Google ignora-o). */
 const LICITACAO_MANUAL = new Set(['MANUAL_CPC', 'ENHANCED_CPC']);
 
-function Linha({ c, grupos, n }: { c: Campanha; grupos: LinhaGrupo[]; n: Awaited<ReturnType<typeof nomes>> }) {
+/** Os botões de uma campanha ou de um grupo (só com a escrita ligada). */
+function BotaoEstado({ tipo, id, estado }: { tipo: 'campanha' | 'grupo'; id: string; estado: string }) {
+  if (estado !== 'ENABLED' && estado !== 'PAUSED') return null;
+  return estado === 'ENABLED' ? (
+    <Alterar rotulo="Pausar" pedido={{ accao: 'estado', tipo, id, estado: 'PAUSED' }} perigo />
+  ) : (
+    <Alterar rotulo="Activar" pedido={{ accao: 'estado', tipo, id, estado: 'ENABLED' }} />
+  );
+}
+
+function Linha({ c, grupos, n, escrita }: { c: Campanha; grupos: LinhaGrupo[]; n: Awaited<ReturnType<typeof nomes>>; escrita: boolean }) {
   const motivos = c.motivos.map((m) => MOTIVOS[m]).filter(Boolean);
   return (
     <>
@@ -43,6 +56,12 @@ function Linha({ c, grupos, n }: { c: Campanha; grupos: LinhaGrupo[]; n: Awaited
           <div className="gc-sub">
             {NOMES[c.tipo] ?? c.tipo} · {NOMES[c.licitacao] ?? c.licitacao}
           </div>
+          {escrita && (
+            <div className="gc-accoes">
+              <BotaoEstado tipo="campanha" id={c.id} estado={c.estado} />
+              {c.estado !== 'REMOVED' && <Alterar rotulo="Orçamento" pedido={{ accao: 'orcamento', campanha: c.id }} campos={{ tipo: 'orcamento', euros: c.orcamentoDia }} />}
+            </div>
+          )}
         </td>
         <td>
           {tagEstado(c.estado)}
@@ -70,6 +89,11 @@ function Linha({ c, grupos, n }: { c: Campanha; grupos: LinhaGrupo[]; n: Awaited
             <td>
               {doc?.nome ?? 'Grupo ' + g.grupo}
               {doc && doc.estado !== 'ENABLED' && <span className="gc-sub-inline">{NOMES[doc.estado] ?? doc.estado}</span>}
+              {escrita && doc && (
+                <div className="gc-accoes">
+                  <BotaoEstado tipo="grupo" id={doc._id} estado={doc.estado} />
+                </div>
+              )}
             </td>
             <td className="gc-sub">{doc && doc.cpcMax > 0 && LICITACAO_MANUAL.has(c.licitacao) ? 'CPC máx. ' + euros(doc.cpcMax) : ''}</td>
             <td />
@@ -91,7 +115,7 @@ function Linha({ c, grupos, n }: { c: Campanha; grupos: LinhaGrupo[]; n: Awaited
 export default async function Campanhas({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
   const periodo = lerPeriodo((await searchParams).periodo);
   const i = intervalo(periodo, hojeNaConta());
-  const [comMetricas, grupos, n] = await Promise.all([campanhasDoPeriodo(i), gruposDoPeriodo(i), nomes()]);
+  const [comMetricas, grupos, n, escrita] = await Promise.all([campanhasDoPeriodo(i), gruposDoPeriodo(i), nomes(), estadoEscrita()]);
 
   // As campanhas sem métricas no período também aparecem (a zeros), se não estiverem removidas.
   const vistas = new Set(comMetricas.map((c) => c.id));
@@ -99,11 +123,21 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
     .filter((c) => !vistas.has(c._id))
     .map((c) => ({ id: c._id, nome: c.nome, estado: c.estado, tipo: c.tipo, licitacao: c.licitacao, orcamentoDia: c.orcamentoDia, estadoPrimario: c.estadoPrimario, motivos: c.motivos, impressoes: 0, cliques: 0, custo: 0, conversoes: 0 }));
   const todas = [...comMetricas, ...semMetricas];
-  const gruposDe = (id: string) => grupos.filter((g) => g.campanha === id && (g.impressoes > 0 || g.custo > 0)).sort((a, b) => b.custo - a.custo);
+  // Com a escrita ligada, também os grupos sem métricas (para os poder activar).
+  const gruposDe = (id: string): LinhaGrupo[] => {
+    const com = grupos.filter((g) => g.campanha === id && (g.impressoes > 0 || g.custo > 0)).sort((a, b) => b.custo - a.custo);
+    if (!escrita.ligada) return com;
+    const vistos = new Set(com.map((g) => g.grupo));
+    const sem = [...n.grupos.values()]
+      .filter((g) => g.campanha === id && g.estado !== 'REMOVED' && !vistos.has(g._id))
+      .map((g) => ({ grupo: g._id, campanha: id, impressoes: 0, cliques: 0, custo: 0, conversoes: 0 }));
+    return [...com, ...sem];
+  };
 
   return (
     <>
       <Periodos base="/campanhas" actual={periodo} />
+      <AvisoEscrita e={escrita} />
       <div className="ds-card">
         <h2 className="ds-card-title">
           <span className="ds-dot" />
@@ -128,7 +162,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
             </thead>
             <tbody>
               {todas.map((c) => (
-                <Linha key={c.id} c={c} grupos={gruposDe(c.id)} n={n} />
+                <Linha key={c.id} c={c} grupos={gruposDe(c.id)} n={n} escrita={escrita.ligada} />
               ))}
             </tbody>
           </table>

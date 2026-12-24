@@ -1,6 +1,8 @@
 // Ligação à Google: o diagnóstico passo a passo da fase 0 (docs/fase0-acessos.md), a sincronização do worker e a
 // quota gasta.
 
+import { AvisoEscrita } from '../_comuns/AvisoEscrita';
+import { estadoEscrita } from '@/lib/escrita/guarda';
 import { diagnosticar } from '@/lib/gads/diagnostico';
 import { LIMITE_EXPLORER, operacoes24h } from '@/lib/gads/quota';
 import { inteiro } from '@/lib/formato';
@@ -12,7 +14,7 @@ export const metadata = { title: 'Ligação à Google' };
 const TIPOS = { hora: 'da hora', longa: '30 dias', inicial: 'inicial' } as const;
 
 export default async function Ligacao() {
-  const [d, sync, voltas, ops] = await Promise.all([diagnosticar(), estadoSync(), ultimasSincronizacoes(8), operacoes24h()]);
+  const [d, sync, voltas, ops, escrita] = await Promise.all([diagnosticar(), estadoSync(), ultimasSincronizacoes(8), operacoes24h(), estadoEscrita()]);
   const tudoOk = d.passos.length === 4 && d.passos.every((p) => p.ok);
   const syncAtrasada = !sync?.ultimaOk || Date.now() - sync.ultimaOk.getTime() > 3 * 3600_000;
 
@@ -114,6 +116,8 @@ export default async function Ligacao() {
             quanto falta.
           </p>
           <p className="ds-note">Abrir esta página gasta uma operação. As outras páginas lêem da nossa BD.</p>
+          <p className="ds-label">Alterações (fase 2)</p>
+          <AvisoEscrita e={escrita} />
         </div>
       </div>
     </div>

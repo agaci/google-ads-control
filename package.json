@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "worker:build": "rolldown -c worker/rolldown.config.mjs",
-    "worker": "npm run worker:build --silent && node --env-file-if-exists=.env.local --enable-source-maps .worker/worker.mjs"
+    "worker": "npm run worker:build --silent && node --env-file-if-exists=.env.local --enable-source-maps .worker/worker.mjs",
+    "teste:dev": "node scripts/teste.mjs dev",
+    "teste:worker": "npm run worker:build --silent && node scripts/teste.mjs worker"
   },
   "dependencies": {
     "bcryptjs": "3.0.3",

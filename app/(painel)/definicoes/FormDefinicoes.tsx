@@ -6,7 +6,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import type { Admin } from '@/lib/auth/utilizadores';
-import { LIMITES_VIGIA, type ConfigAvisos } from '@/lib/avisos/config';
+import { LIMITES_TRAVOES, LIMITES_VIGIA, type ConfigAvisos } from '@/lib/avisos/config';
 
 export type Browser = { ref: string; nome: string; aparelho: string; criadoEm: string; ultimoEnvio: string | null; falhas: number; meu: boolean };
 
@@ -359,6 +359,32 @@ export default function FormDefinicoes({ inicial, admins, browsers, vapid, temEm
             aoMudar={mudarVigia('horasSemSync')}
           />
         </div>
+      </div>
+
+      <div className="ds-card">
+        <h2 className="ds-card-title">
+          <span className="ds-dot" />
+          Travões das alterações
+        </h2>
+        <div className="gc-campos">
+          <NumeroVigia
+            rotulo="Orçamento máximo por dia"
+            ajuda="A app recusa pôr um orçamento diário acima disto numa campanha."
+            valor={c.travoes.orcamentoMax}
+            limites={LIMITES_TRAVOES.orcamentoMax}
+            sufixo="€"
+            aoMudar={(n) => setC({ ...c, travoes: { ...c.travoes, orcamentoMax: n } })}
+          />
+          <NumeroVigia
+            rotulo="Subida que pede segunda confirmação"
+            ajuda="Uma subida de orçamento acima desta percentagem pede uma segunda confirmação."
+            valor={c.travoes.subidaPct}
+            limites={LIMITES_TRAVOES.subidaPct}
+            sufixo="%"
+            aoMudar={(n) => setC({ ...c, travoes: { ...c.travoes, subidaPct: n } })}
+          />
+        </div>
+        <p className="ds-note">A estratégia e os alvos de licitação (CPA, ROAS) não se mudam pela app: só no Google Ads, e nunca com as conversões a falhar.</p>
       </div>
 
       <div className="ds-card gc-gravar">

@@ -55,9 +55,9 @@ export function lerFalha(corpo: unknown, estadoHttp: number, requestId: string |
   return new ErroGoogleAds(texto, estadoHttp, codigos, requestId);
 }
 
-async function pedir(caminho: string, corpo: unknown, prazoMs: number): Promise<unknown> {
+async function pedir(caminho: string, corpo: unknown, prazoMs: number, operacoes = 1): Promise<unknown> {
   const token = await tokenDeAcesso();
-  void contarOperacoes(1);
+  void contarOperacoes(operacoes);
   const r = await fetch(BASE + caminho, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
@@ -83,6 +83,31 @@ function idObrigatorio(): string {
 export async function pesquisar<T = Record<string, unknown>>(gaql: string, prazoMs = PRAZO_MS): Promise<T[]> {
   const lotes = (await pedir('/customers/' + idObrigatorio() + '/googleAds:searchStream', { query: gaql }, prazoMs)) as { results?: T[] }[] | null;
   return (lotes ?? []).flatMap((l) => l.results ?? []);
+}
+
+/** Os serviços de escrita que a app usa (fase 2). Cada um é `/customers/{id}/<servico>:mutate`. */
+export type ServicoEscrita = 'campaigns' | 'campaignBudgets' | 'adGroups' | 'adGroupCriteria' | 'adGroupAds' | 'campaignCriteria';
+
+export type RespostaMutate = { results?: { resourceName?: string }[]; partialFailureError?: unknown };
+
+/**
+ * Uma escrita na conta (fase 2). Com validar = true, a Google valida tudo e não aplica nada (validateOnly): é a
+ * pré-visualização. Cada operação conta uma na quota. NUNCA chamar daqui sem passar pela guarda (lib/escrita/guarda.ts):
+ * é ela que confirma que a conta é de teste, ou que a escrita na conta real foi ligada de propósito.
+ */
+export async function mutar(servico: ServicoEscrita, operacoes: unknown[], validar: boolean, prazoMs = PRAZO_MS): Promise<RespostaMutate> {
+  if (!operacoes.length) throw new Error('Nenhuma operação para enviar.');
+  return (await pedir(
+    '/customers/' + idObrigatorio() + '/' + servico + ':mutate',
+    { operations: operacoes, validateOnly: validar, partialFailure: false },
+    prazoMs,
+    operacoes.length,
+  )) as RespostaMutate;
+}
+
+/** O nome de recurso de um id: `customers/<conta>/<colecção>/<id>`. */
+export function recurso(colecao: string, id: string): string {
+  return 'customers/' + idObrigatorio() + '/' + colecao + '/' + id;
 }
 
 /** Micros da Google (int64 em texto) para euros. */

@@ -30,6 +30,8 @@ services:
       # Os emails dos alertas: o MESMO MAIL_URL do .env da Yourbox (o Mailjet). Sem ele, ficam só no registo.
       MAIL_URL: ${MAIL_URL:-}
       EMAIL_DE: info@weby.com.pt
+      # A escrita na conta REAL (docs/fase2-alteracoes.md): só com PERMITIR_ESCRITA_REAL=sim no .env.
+      PERMITIR_ESCRITA_REAL: ${PERMITIR_ESCRITA_REAL:-}
       NODE_OPTIONS: --max-old-space-size=384
     volumes:
       - ./segredos:/segredos:ro

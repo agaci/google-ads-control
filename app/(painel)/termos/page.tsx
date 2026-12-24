@@ -2,7 +2,10 @@
 // activou e as métricas. O filtro "candidatos a negativa" mostra os que tiveram cliques e nenhuma conversão. Na fase 2,
 // daqui junta-se uma negativa com um clique; por agora só se vê. Lê da nossa BD: não gasta quota.
 
+import Alterar from '../_comuns/Alterar';
+import { AvisoEscrita } from '../_comuns/AvisoEscrita';
 import { FiltroCampanha, Periodos } from '../_comuns/Filtros';
+import { estadoEscrita } from '@/lib/escrita/guarda';
 import { hojeNaConta, intervalo, lerPeriodo, NOMES, PERIODOS, type Periodo } from '@/lib/gads/campanhas';
 import { comCorrespondencia, euros, inteiro, pct, porCada, umaCasa } from '@/lib/formato';
 import { listaCampanhas, nomes, termosDoPeriodo } from '@/lib/leitura';
@@ -20,7 +23,7 @@ export default async function Termos({ searchParams }: { searchParams: Promise<{
   const candidatos = sp.so === 'candidatos';
   const texto = (sp.q ?? '').trim().slice(0, 80) || undefined;
   const i = intervalo(periodo, hojeNaConta());
-  const [{ linhas, total }, n] = await Promise.all([termosDoPeriodo(i, { campanha, candidatos, texto }), nomes()]);
+  const [{ linhas, total }, n, escrita] = await Promise.all([termosDoPeriodo(i, { campanha, candidatos, texto }), nomes(), estadoEscrita()]);
   const t = linhas.reduce((a, l) => ({ custo: a.custo + l.custo, cliques: a.cliques + l.cliques }), { custo: 0, cliques: 0 });
 
   return (
@@ -34,6 +37,7 @@ export default async function Termos({ searchParams }: { searchParams: Promise<{
         </label>
       </FiltroCampanha>
 
+      <AvisoEscrita e={escrita} />
       <div className="ds-card">
         <h2 className="ds-card-title">
           <span className="ds-dot" />
@@ -76,6 +80,23 @@ export default async function Termos({ searchParams }: { searchParams: Promise<{
                       <td>
                         <span className="ds-nr">{l.termo}</span>
                         {estado && <div className="gc-sub">{NOMES[estado] ?? estado}</div>}
+                        {escrita.ligada && l.campanhas.length === 1 && (
+                          <div className="gc-accoes">
+                            <Alterar
+                              rotulo="Negativa"
+                              pedido={{ accao: 'negativa', campanha: l.campanhas[0] }}
+                              campos={{ tipo: 'negativa', texto: l.termo, grupos: l.grupos.map((g) => ({ id: g, nome: n.grupos.get(g)?.nome ?? g })) }}
+                              perigo
+                            />
+                            {!l.estados.includes('ADDED') && (
+                              <Alterar
+                                rotulo="Palavra-chave"
+                                pedido={{ accao: 'palavra', campanha: l.campanhas[0] }}
+                                campos={{ tipo: 'palavra', texto: l.termo, grupos: l.grupos.map((g) => ({ id: g, nome: n.grupos.get(g)?.nome ?? g })) }}
+                              />
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="gc-sub">
                         {palavras.slice(0, 3).join(', ')}

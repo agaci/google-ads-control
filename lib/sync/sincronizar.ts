@@ -104,6 +104,7 @@ export async function garantirIndices(): Promise<void> {
     db.collection('horasCampanha').createIndex({ data: 1 }),
     db.collection('diasAnuncio').createIndex({ data: 1 }),
     db.collection('alteracoes').createIndex({ em: -1 }),
+    db.collection('escritas').createIndex({ previstoEm: -1 }),
     db.collection('sincronizacoes').createIndex({ inicio: -1 }),
     db.collection('sincronizacoes').createIndex({ fim: 1 }, { expireAfterSeconds: TTL_REGISTO_S, name: 'ttl_fim' }),
     db.collection('alertas').createIndex({ chave: 1 }, { unique: true, partialFilterExpression: { aberto: true }, name: 'um_aberto_por_chave' }),

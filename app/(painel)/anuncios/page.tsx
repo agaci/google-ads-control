@@ -2,7 +2,10 @@
 // para cada título e descrição, o desempenho que a Google lhe dá. Editar e criar anúncios fica para a fase 2. Lê da
 // nossa BD: não gasta quota.
 
+import Alterar from '../_comuns/Alterar';
+import { AvisoEscrita } from '../_comuns/AvisoEscrita';
 import { FiltroCampanha, Periodos } from '../_comuns/Filtros';
+import { estadoEscrita } from '@/lib/escrita/guarda';
 import { hojeNaConta, intervalo, lerPeriodo, NOMES, PERIODOS } from '@/lib/gads/campanhas';
 import { euros, inteiro, pct, porCada, umaCasa } from '@/lib/formato';
 import { anunciosDoPeriodo, listaCampanhas, nomes, type LinhaAnuncio } from '@/lib/leitura';
@@ -62,7 +65,7 @@ function Pecas({ titulo, xs, max }: { titulo: string; xs: Peca[]; max: number })
   );
 }
 
-function Anuncio({ l, n }: { l: LinhaAnuncio; n: Awaited<ReturnType<typeof nomes>> }) {
+function Anuncio({ l, n, escrita }: { l: LinhaAnuncio; n: Awaited<ReturnType<typeof nomes>>; escrita: boolean }) {
   const a = l.anuncio;
   const reprovado = a.aprovacao === 'DISAPPROVED';
   const url = a.urls[0] ?? '';
@@ -99,6 +102,15 @@ function Anuncio({ l, n }: { l: LinhaAnuncio; n: Awaited<ReturnType<typeof nomes
         <span className="ds-stat">Custo/conv. <b>{porCada(l.custo, l.conversoes)}</b></span>
       </p>
       {a.politicas.length > 0 && <p className="ds-note ds-note--warn">Políticas: {a.politicas.join(', ')}.</p>}
+      {escrita && (a.estado === 'ENABLED' || a.estado === 'PAUSED') && (
+        <div className="gc-accoes">
+          {a.estado === 'ENABLED' ? (
+            <Alterar rotulo="Pausar o anúncio" pedido={{ accao: 'estado', tipo: 'anuncio', id: a._id, estado: 'PAUSED' }} perigo />
+          ) : (
+            <Alterar rotulo="Activar o anúncio" pedido={{ accao: 'estado', tipo: 'anuncio', id: a._id, estado: 'ENABLED' }} />
+          )}
+        </div>
+      )}
       {(a.titulos.length > 0 || a.descricoes.length > 0) && (
         <details>
           <summary className="gc-sub">Ver os títulos e as descrições</summary>
@@ -118,7 +130,7 @@ export default async function Anuncios({ searchParams }: { searchParams: Promise
   const campanha = sp.campanha || undefined;
   const todos = sp.todos === 'sim';
   const i = intervalo(periodo, hojeNaConta());
-  const [linhas, n] = await Promise.all([anunciosDoPeriodo(i, campanha), nomes()]);
+  const [linhas, n, escrita] = await Promise.all([anunciosDoPeriodo(i, campanha), nomes(), estadoEscrita()]);
   // Por omissão, só os que podem aparecer: activos, em grupos e campanhas activas.
   const vivo = (l: LinhaAnuncio) =>
     l.anuncio.estado === 'ENABLED' && n.grupos.get(l.anuncio.grupo)?.estado === 'ENABLED' && n.campanhas.get(l.anuncio.campanha)?.estado === 'ENABLED';
@@ -135,6 +147,7 @@ export default async function Anuncios({ searchParams }: { searchParams: Promise
         </label>
       </FiltroCampanha>
 
+      <AvisoEscrita e={escrita} />
       <p className="ds-stats ds-stats--page">
         <span className="ds-stat">
           {PERIODOS[periodo]} ({diaCurto(i.de)} a {diaCurto(i.ate)})
@@ -148,7 +161,7 @@ export default async function Anuncios({ searchParams }: { searchParams: Promise
           <p className="ds-note">Nenhum anúncio com estes filtros.</p>
         </div>
       ) : (
-        mostrados.map((l) => <Anuncio key={l.anuncio._id} l={l} n={n} />)
+        mostrados.map((l) => <Anuncio key={l.anuncio._id} l={l} n={n} escrita={escrita.ligada} />)
       )}
 
       <p className="ds-note">

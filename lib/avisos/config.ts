@@ -1,6 +1,7 @@
 // As Definições dos avisos: quem recebe os alertas da vigia, por onde, e os limites das regras. Puro (sem BD): também
 // o usa o formulário da página (componente do browser).
 
+import { TRAVOES, type Travoes } from '../escrita/travoes';
 import { CONFIG_VIGIA, type ConfigVigia } from '../vigia/regras';
 
 export type ConfigAvisos = {
@@ -15,9 +16,13 @@ export type ConfigAvisos = {
   /** Lembrar os alertas críticos que continuam abertos, de N em N horas (0: nunca). */
   lembrarHoras: number;
   vigia: ConfigVigia;
+  /** Os travões das alterações (fase 2): o orçamento máximo por dia e a subida que pede uma segunda confirmação. */
+  travoes: Travoes;
 };
 
-export const CONFIG_AVISOS: ConfigAvisos = { ligado: true, emails: [], push: true, avisarFecho: true, lembrarHoras: 24, vigia: CONFIG_VIGIA };
+export const CONFIG_AVISOS: ConfigAvisos = { ligado: true, emails: [], push: true, avisarFecho: true, lembrarHoras: 24, vigia: CONFIG_VIGIA, travoes: TRAVOES };
+
+export const LIMITES_TRAVOES: Record<keyof Travoes, [number, number]> = { orcamentoMax: [5, 5000], subidaPct: [5, 500] };
 
 /** Os limites aceites para cada número (o que vier de fora disto fica no limite). */
 export const LIMITES_VIGIA: Record<keyof ConfigVigia, [number, number]> = {
@@ -41,6 +46,11 @@ export function configCompleta(d: unknown): ConfigAvisos {
     (Object.keys(LIMITES_VIGIA) as (keyof ConfigVigia)[]).map((k) => [k, numero(v[k], LIMITES_VIGIA[k], CONFIG_VIGIA[k])]),
   ) as ConfigVigia;
   vigia.minCliques = Math.round(vigia.minCliques);
+  const t = (o.travoes ?? {}) as Partial<Record<keyof Travoes, unknown>>;
+  const travoes: Travoes = {
+    orcamentoMax: Math.round(numero(t.orcamentoMax, LIMITES_TRAVOES.orcamentoMax, TRAVOES.orcamentoMax)),
+    subidaPct: Math.round(numero(t.subidaPct, LIMITES_TRAVOES.subidaPct, TRAVOES.subidaPct)),
+  };
   return {
     ligado: typeof o.ligado === 'boolean' ? o.ligado : CONFIG_AVISOS.ligado,
     emails: Array.isArray(o.emails) ? [...new Set(o.emails.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length < 64))].slice(0, 50) : [],
@@ -48,5 +58,6 @@ export function configCompleta(d: unknown): ConfigAvisos {
     avisarFecho: typeof o.avisarFecho === 'boolean' ? o.avisarFecho : CONFIG_AVISOS.avisarFecho,
     lembrarHoras: Math.round(numero(o.lembrarHoras, [0, 168], CONFIG_AVISOS.lembrarHoras)),
     vigia,
+    travoes,
   };
 }

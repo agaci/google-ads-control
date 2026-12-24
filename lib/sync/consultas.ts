@@ -7,7 +7,8 @@ import { deLisboa } from '../tempo';
 // ---------- Campanhas (o estado de agora) ----------
 
 export const GAQL_CAMPANHAS = `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type,
-  campaign.bidding_strategy_type, campaign.primary_status, campaign.primary_status_reasons, campaign_budget.amount_micros
+  campaign.bidding_strategy_type, campaign.primary_status, campaign.primary_status_reasons, campaign.campaign_budget,
+  campaign_budget.amount_micros, campaign_budget.explicitly_shared
   FROM campaign`;
 
 export type DocCampanha = {
@@ -17,6 +18,9 @@ export type DocCampanha = {
   tipo: string;
   licitacao: string;
   orcamentoDia: number;
+  /** O orçamento (resource name) e se é partilhado com outras campanhas (mudá-lo muda-as a todas). */
+  orcamento: string;
+  orcamentoPartilhado: boolean;
   /** O estado que o Google Ads mostra (ELIGIBLE, LIMITED, NOT_ELIGIBLE…) e porquê. */
   estadoPrimario: string;
   motivos: string[];
@@ -32,8 +36,9 @@ type LinhaCampanha = {
     biddingStrategyType?: string;
     primaryStatus?: string;
     primaryStatusReasons?: string[];
+    campaignBudget?: string;
   };
-  campaignBudget?: { amountMicros?: string };
+  campaignBudget?: { amountMicros?: string; explicitlyShared?: boolean };
 };
 
 export function paraCampanha(l: LinhaCampanha, agora: Date): DocCampanha {
@@ -45,6 +50,8 @@ export function paraCampanha(l: LinhaCampanha, agora: Date): DocCampanha {
     tipo: c.advertisingChannelType ?? '',
     licitacao: c.biddingStrategyType ?? '',
     orcamentoDia: deMicros(l.campaignBudget?.amountMicros),
+    orcamento: c.campaignBudget ?? '',
+    orcamentoPartilhado: l.campaignBudget?.explicitlyShared === true,
     estadoPrimario: c.primaryStatus ?? '',
     motivos: c.primaryStatusReasons ?? [],
     actualizado: agora,

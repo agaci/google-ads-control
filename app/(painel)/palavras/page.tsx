@@ -1,7 +1,10 @@
 // Palavras-chave: as do período, com a correspondência, o estado, o índice de qualidade e as métricas; as que gastam
 // sem converter; e as activas que não tiveram nenhuma impressão. Lê da nossa BD: não gasta quota.
 
+import Alterar from '../_comuns/Alterar';
+import { AvisoEscrita } from '../_comuns/AvisoEscrita';
 import { FiltroCampanha, Periodos } from '../_comuns/Filtros';
+import { estadoEscrita } from '@/lib/escrita/guarda';
 import { hojeNaConta, intervalo, lerPeriodo, NOMES, PERIODOS } from '@/lib/gads/campanhas';
 import { comCorrespondencia, euros, inteiro, pct, porCada, umaCasa } from '@/lib/formato';
 import { listaCampanhas, nomes, palavrasDoPeriodo, palavrasSemImpressoes } from '@/lib/leitura';
@@ -23,7 +26,7 @@ export default async function Palavras({ searchParams }: { searchParams: Promise
   const campanha = sp.campanha || undefined;
   const semConversoes = sp.so === 'sem-conversoes';
   const i = intervalo(periodo, hojeNaConta());
-  const [linhas, n, paradas] = await Promise.all([palavrasDoPeriodo(i, { campanha, semConversoes }), nomes(), palavrasSemImpressoes(i, campanha)]);
+  const [linhas, n, paradas, escrita] = await Promise.all([palavrasDoPeriodo(i, { campanha, semConversoes }), nomes(), palavrasSemImpressoes(i, campanha), estadoEscrita()]);
   const mostradas = linhas.slice(0, LIMITE);
   const t = linhas.reduce((a, l) => ({ custo: a.custo + l.custo, conversoes: a.conversoes + l.conversoes, cliques: a.cliques + l.cliques }), { custo: 0, conversoes: 0, cliques: 0 });
 
@@ -37,6 +40,7 @@ export default async function Palavras({ searchParams }: { searchParams: Promise
         </label>
       </FiltroCampanha>
 
+      <AvisoEscrita e={escrita} />
       <div className="ds-card">
         <h2 className="ds-card-title">
           <span className="ds-dot" />
@@ -88,7 +92,18 @@ export default async function Palavras({ searchParams }: { searchParams: Promise
                         <br />
                         {g?.nome ?? l.grupo}
                       </td>
-                      <td>{p ? <span className={'ds-tag ' + (p.estado === 'ENABLED' ? 'ds-tag--ok' : 'ds-tag--warn')}>{NOMES[p.estado] ?? p.estado}</span> : '—'}</td>
+                      <td>
+                        {p ? <span className={'ds-tag ' + (p.estado === 'ENABLED' ? 'ds-tag--ok' : 'ds-tag--warn')}>{NOMES[p.estado] ?? p.estado}</span> : '—'}
+                        {escrita.ligada && p && (p.estado === 'ENABLED' || p.estado === 'PAUSED') && (
+                          <div className="gc-accoes">
+                            {p.estado === 'ENABLED' ? (
+                              <Alterar rotulo="Pausar" pedido={{ accao: 'estado', tipo: 'palavra', id: p._id, estado: 'PAUSED' }} perigo />
+                            ) : (
+                              <Alterar rotulo="Activar" pedido={{ accao: 'estado', tipo: 'palavra', id: p._id, estado: 'ENABLED' }} />
+                            )}
+                          </div>
+                        )}
+                      </td>
                       <td>
                         <Qualidade q={p?.qualidade ?? null} />
                       </td>

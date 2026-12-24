@@ -8,6 +8,7 @@ import { NOMES } from '@/lib/gads/campanhas';
 import { euros } from '@/lib/formato';
 import { alteracoesRecentes, listaCampanhas, nomes, tiposDeAlteracao, type Nomes } from '@/lib/leitura';
 import type { DocAlteracao, Mudanca } from '@/lib/sync/estrutura';
+import { escritasRecentes } from '@/lib/escrita/executar';
 import { quando } from '@/lib/tempo';
 
 export const metadata = { title: 'Histórico de alterações' };
@@ -89,7 +90,7 @@ export default async function Historico({ searchParams }: { searchParams: Promis
   const dias = DIAS.includes(Number(sp.dias)) ? Number(sp.dias) : 30;
   const tipo = sp.tipo || undefined;
   const campanha = sp.campanha || undefined;
-  const [lista, n, tipos] = await Promise.all([alteracoesRecentes({ dias, tipo, campanha }), nomes(), tiposDeAlteracao()]);
+  const [lista, n, tipos, feitas] = await Promise.all([alteracoesRecentes({ dias, tipo, campanha }), nomes(), tiposDeAlteracao(), escritasRecentes(30)]);
 
   return (
     <>
@@ -115,6 +116,54 @@ export default async function Historico({ searchParams }: { searchParams: Promis
           ))}
         </select>
       </FiltroCampanha>
+
+      {feitas.length > 0 && (
+        <div className="ds-card">
+          <h2 className="ds-card-title">
+            <span className="ds-dot" />
+            Feitas por esta app
+          </h2>
+          <div className="ds-scroll">
+            <table className="ds-table">
+              <thead>
+                <tr>
+                  <th>Quando</th>
+                  <th>Quem</th>
+                  <th>O quê</th>
+                  <th>Alteração</th>
+                  <th>Resultado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {feitas.map((e) => (
+                  <tr key={e._id.toHexString()}>
+                    <td style={{ whiteSpace: 'nowrap' }}>{quando(e.feitoEm ?? e.previstoEm)}</td>
+                    <td>{e.quem.nome || e.quem.email}</td>
+                    <td>
+                      {e.titulo}
+                      <div className="gc-sub">{e.teste ? 'conta de teste' : 'conta real'}</div>
+                    </td>
+                    <td className="gc-mudanca">
+                      {e.linhas.map((l) => (
+                        <div key={l.campo}>
+                          {l.campo}: {l.antes !== '—' && <s>{l.antes}</s>} {l.antes !== '—' && '→'} <b>{l.depois}</b>
+                        </div>
+                      ))}
+                    </td>
+                    <td>
+                      <span className={'ds-tag ' + (e.estado === 'feito' ? 'ds-tag--ok' : e.estado === 'a aplicar' ? 'ds-tag--muted' : 'ds-tag--danger')}>
+                        {e.estado === 'feito' ? 'Feito' : e.estado === 'falhou' ? 'A Google recusou' : e.estado === 'a aplicar' ? 'A aplicar' : 'Não aplicado'}
+                      </span>
+                      {e.erro && <div className="gc-sub">{e.erro}</div>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="ds-note">Cada alteração foi pré-visualizada (a Google validou sem aplicar) e confirmada. Também aparece em baixo, como as outras, na próxima sincronização.</p>
+        </div>
+      )}
 
       <div className="ds-card">
         <h2 className="ds-card-title">
