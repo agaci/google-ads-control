@@ -791,3 +791,77 @@ h3 {
 .gc-bloco .ds-stats {
   margin-bottom: 10px;
 }
+
+/* ---- Definições ------------------------------------------------------------------------------------------------- */
+
+.gc-escolha {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 6px 0;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.gc-escolha input {
+  margin-top: 3px;
+  accent-color: var(--ds-green-d);
+}
+
+.gc-escolha small {
+  display: block;
+}
+
+.gc-titulo-grupo {
+  margin-top: 18px;
+}
+
+.gc-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px 24px;
+}
+
+.gc-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.gc-campos .gc-campo {
+  margin-top: 0;
+}
+
+.gc-campo-linha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gc-campo-linha .ds-input {
+  max-width: 120px;
+}
+
+.gc-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.gc-btn-pequeno {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.gc-gravar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.gc-campo .ds-label {
+  margin: 0;
+}

@@ -7,7 +7,7 @@
 # base yb_gads. Não têm porta para fora: só o túnel chega à app.
 #
 # Ficheiros que não vão para o git (passam-se à mão; ver LEIA-ME.md):
-#   .env                              REDE_TUNEL, ENTRADA_SEGREDO (ver .env.example)
+#   .env                              REDE_TUNEL, ENTRADA_SEGREDO, MAIL_URL (ver .env.example)
 #   segredos/gads-conta-servico.json  a chave da conta de serviço da Google Ads
 
 name: yb-gads
@@ -27,6 +27,9 @@ services:
       ENTRADA_SEGREDO: ${ENTRADA_SEGREDO:-}
       GADS_CONTA_SERVICO: /segredos/gads-conta-servico.json
       GADS_CLIENTE_ID: ${GADS_CLIENTE_ID:-244-927-7323}
+      # Os emails dos alertas: o MESMO MAIL_URL do .env da Yourbox (o Mailjet). Sem ele, ficam só no registo.
+      MAIL_URL: ${MAIL_URL:-}
+      EMAIL_DE: info@weby.com.pt
       NODE_OPTIONS: --max-old-space-size=384
     volumes:
       - ./segredos:/segredos:ro
@@ -53,6 +56,13 @@ services:
       GADS_SYNC_MIN: ${GADS_SYNC_MIN:-60}
       # A BD onde o dashboard de leads guarda o registo dos pedidos ao CSV (conversionExportLog), se não for a weby.
       MONGO_BD_LEADS: ${MONGO_BD_LEADS:-}
+      # O link dos emails dos alertas.
+      URL_APP: ${URL_APP:-https://ads.yourbox.pt}
+      # Os emails dos alertas: o MESMO MAIL_URL do .env da Yourbox (o Mailjet). Sem ele, ficam só no registo.
+      MAIL_URL: ${MAIL_URL:-}
+      EMAIL_DE: info@weby.com.pt
+      # AVISOS_ENVIO=desligado no .env: os alertas ficam só no ecrã.
+      AVISOS_ENVIO: ${AVISOS_ENVIO:-}
       NODE_OPTIONS: --max-old-space-size=192
     volumes:
       - ./segredos:/segredos:ro

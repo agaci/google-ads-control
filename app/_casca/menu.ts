@@ -28,7 +28,7 @@ export const MENU: GrupoMenu[] = [
     titulo: 'Sistema',
     itens: [
       { titulo: 'Ligação à Google', icone: 'ligacao', href: '/ligacao' },
-      { titulo: 'Definições', icone: 'definicoes', fase: 1 },
+      { titulo: 'Definições', icone: 'definicoes', href: '/definicoes' },
     ],
   },
 ];

@@ -9,7 +9,8 @@ túnel `comgo` da Cloudflare. Usa o Mongo da Yourbox (`yb-mongo-teste`): lê da 
 2. `cp .env.example .env` e preencher:
    - `REDE_TUNEL`: o mesmo do `.env` da Yourbox (o comando para o saber está no ficheiro);
    - `ENTRADA_SEGREDO`: gerar com `openssl rand -base64 36` e pôr **o mesmo valor** no `.env` da Yourbox
-     (`~/yourbox-next/deploy/comgo/.env`; ver `docs/entrada-yourbox.md`).
+     (`~/yourbox-next/deploy/comgo/.env`; ver `docs/entrada-yourbox.md`);
+   - `MAIL_URL`: o mesmo valor do `.env` da Yourbox, para os emails dos alertas. Sem ele, os emails ficam só no registo.
 3. Confirmar o nome da rede da Yourbox: `docker network ls | grep interna` deve mostrar `yb-teste_interna`. Se for
    outro, pô-lo em `REDE_YOURBOX` no `.env`.
 4. A chave da Google: `mkdir -p segredos` e copiar para lá o ficheiro JSON da conta de serviço com o nome
@@ -25,6 +26,8 @@ túnel `comgo` da Cloudflare. Usa o Mongo da Yourbox (`yb-mongo-teste`): lê da 
    Recomendo protegê-lo também com o Cloudflare Access (só os emails dos administradores), como o `espelho.yourbox.pt`.
 7. Abrir `https://ads.yourbox.pt/ligacao`, entrar com o email e a password da Yourbox, e ver se os quatro passos estão
    a verde e se a Sincronização mostra a primeira volta.
+8. Em Definições: escolher quem recebe os alertas por email, carregar em "Receber os alertas neste browser" para o push,
+   gravar, e carregar em "Enviar um aviso de teste".
 
 ## Actualizar
 

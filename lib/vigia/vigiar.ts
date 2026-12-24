@@ -2,13 +2,14 @@
 // (regras.ts) e abre ou fecha os alertas na colecção alertas. Não gasta quota da Google.
 //
 // Um alerta fica aberto enquanto a condição se mantiver (um por chave: índice único parcial) e fecha-se sozinho
-// quando ela passa. O envio por email e push aos administradores escolhidos vem com a página das Definições; os
-// alertas novos ficam com avisadoEm a null até lá.
+// quando ela passa. Os novos ficam com avisadoEm a null até o envio (lib/avisos/avisar.ts) os mandar por email e push
+// aos administradores escolhidos nas Definições; os limites das regras também vêm de lá.
 
 import type { ObjectId } from 'mongodb';
 import { comPrazo, dbGads, dbLeads } from '../db';
 import type { DocAccao } from '../sync/consultas';
 import { estadoSync } from '../sync/sincronizar';
+import { lerConfig } from '../avisos/servidor';
 import { diaLisboa, somarDias } from '../tempo';
 import { avaliar, type Condicao, type DiaConta, type Nivel, type PedidoCsv } from './regras';
 
@@ -103,7 +104,7 @@ export type ResultadoVigia = { condicoes: Condicao[]; novos: DocAlerta[]; fechad
 /** Uma volta da vigia. */
 export async function vigiar(agora = new Date()): Promise<ResultadoVigia> {
   const desde = somarDias(diaLisboa(agora), -40);
-  const [dias, accoes, estado] = await Promise.all([diasDaConta(desde), accoesGuardadas(), estadoSync()]);
+  const [dias, accoes, estado, config] = await Promise.all([diasDaConta(desde), accoesGuardadas(), estadoSync(), lerConfig()]);
   // O registo do CSV é de outra app: se não se conseguir ler, a vigia continua sem essa regra (e diz porquê).
   let pedidosCsv: PedidoCsv[] | null = null;
   let csv: ResultadoVigia['csv'] = 'sem registos';
@@ -113,7 +114,7 @@ export async function vigiar(agora = new Date()): Promise<ResultadoVigia> {
   } catch (e) {
     csv = 'erro: ' + (e instanceof Error ? e.message : String(e));
   }
-  const condicoes = avaliar({ agora, dias, accoes, pedidosCsv, ultimaSyncOk: estado?.ultimaOk ?? null });
+  const condicoes = avaliar({ agora, dias, accoes, pedidosCsv, ultimaSyncOk: estado?.ultimaOk ?? null, config: config.vigia });
   const { novos, fechados } = await aplicarCondicoes(condicoes, agora);
   await (await dbGads()).collection<{ _id: string }>('estado').updateOne(
     { _id: 'vigia' },

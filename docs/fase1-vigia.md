@@ -32,6 +32,7 @@ Se abrir a página Ligação à Google, gasta uma operação. As outras páginas
 | `estado` | a última sincronização boa e a última vigia |
 | `alertas` | os alertas: abertos enquanto a condição se mantém, e fechados sozinhos quando ela passa |
 | `quota` | as operações gastas por hora (3 dias) |
+| `definicoes`, `subscricoes`, `envios` | as Definições dos avisos, os browsers com push e o registo dos envios (90 dias) |
 
 Os totais conferem com a Google. Em 24/12, os últimos 30 dias deram 2 505,80 €, 2 304 cliques, 19 825 impressões e
 625,5 conversões, tanto na nossa BD como numa consulta directa.
@@ -61,16 +62,39 @@ Os totais conferem com a Google. Em 24/12, os últimos 30 dias deram 2 505,80 �
 | `csv-vazio` | aviso | O ficheiro saiu sem linhas depois de um dia útil. |
 | `sync-parada` | aviso | Há mais de 3 h que não há uma sincronização boa, por isso os números estão velhos. |
 
-Os limites estão em `CONFIG_VIGIA`. Os testes, em `tests/unit/vigia.test.ts`, reconstroem o caso de 3 a 14/12 e os
+Os limites de origem estão em `CONFIG_VIGIA` e mudam-se nas Definições. Os testes, em `tests/unit/vigia.test.ts`, reconstroem o caso de 3 a 14/12 e os
 fins-de-semana.
 
 O dashboard de leads continua com o alerta dele, por email às 06:00. Esta vigia não o substitui: junta o lado da Google
 e os números.
 
+## Os avisos (`lib/avisos/`)
+
+Depois de cada volta da vigia, o worker manda por email e por push:
+
+- os alertas que abriram e ainda não foram avisados: um só email com todos, e um push por alerta;
+- os críticos que continuam abertos, de 24 em 24 h (`lembrarHoras`);
+- os que se resolveram, se tinham sido avisados ("Resolvido: …"). O push substitui o do mesmo alerta.
+
+Quem recebe escolhe-se na página Definições:
+
+- **Email**: os administradores da Yourbox marcados.
+  - Em cada envio confirma-se na weby que cada um continua administrador.
+  - Sai pelo `MAIL_URL`, o mesmo da Yourbox. Sem ele, fica só no registo do worker, como em desenvolvimento.
+- **Push**: cada pessoa activa no seu browser, com "Receber os alertas neste browser".
+  - As chaves VAPID e a lista dos browsers são desta app (`definicoes` e `subscricoes`), com o service worker
+    `public/sw-avisos.js`. Um browser subscrito na Yourbox não serve para `ads.yourbox.pt`.
+  - O código do Web Push é o da yourbox-next, copiado com os testes dela para `lib/avisos/webpush.ts`.
+- **Aviso de teste**: vai só para quem carrega no botão.
+- **Limites da vigia**: também se mudam aqui.
+
+Se ninguém estiver escolhido, não se marca nada. Quando alguém se juntar, recebe os alertas que estiverem abertos.
+
+Cada envio fica em `envios` (90 dias) e aparece em Definições. Com `AVISOS_ENVIO=desligado` no ambiente, não sai nada.
+
+O email usa o nodemailer 11.1.0. A versão da yourbox-next, a 7.0.13, tem falhas conhecidas no `npm audit` (uma alta).
+
 ## O que falta
 
-- **Envio dos alertas por email e push** aos administradores escolhidos, com a página das Definições, onde também se
-  ajustam os limites. Por agora, os alertas aparecem na Visão geral e em Conversões. Os novos ficam com `avisadoEm` a
-  null, prontos a enviar.
 - **Páginas** de campanhas, palavras-chave, termos de pesquisa, e de hora × dia da semana.
 - **Histórico de alterações** (`change_event`): quem mudou o quê na conta, como pausar uma campanha ou mudar um orçamento.

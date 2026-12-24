@@ -1,5 +1,6 @@
 // O worker (contentor yb-gads-worker, deploy/comgo/docker-compose.yml): a sincronização com a Google de hora a hora
-// (lib/sync/sincronizar.ts) e a vigia das conversões a cada 15 minutos (lib/vigia). A mesma imagem da app, com outro
+// (lib/sync/sincronizar.ts), a vigia das conversões a cada 15 minutos (lib/vigia) e o envio dos alertas por email e
+// push (lib/avisos/avisar.ts). A mesma imagem da app, com outro
 // comando: corre à parte para a app não ter trabalho de fundo, e para os alertas continuarem se a app encravar.
 //
 // npm run worker          no PC, com o .env.local (a BD local; a conta Google Ads real, só leitura)
@@ -9,6 +10,8 @@
 import { fechar } from '@/lib/db';
 import { estadoConta } from '@/lib/gads/conta';
 import { estadoSync, garantirIndices, sincronizar, type TipoSync } from '@/lib/sync/sincronizar';
+import { avisarAlertas } from '@/lib/avisos/avisar';
+import { garantirIndicesAvisos } from '@/lib/avisos/servidor';
 import { vigiar } from '@/lib/vigia/vigiar';
 
 const SYNC_MS = Math.max(15, Number(process.env.GADS_SYNC_MIN) || 60) * 60_000;
@@ -41,6 +44,13 @@ async function talvezVigiar(forcar: boolean) {
   log('vigia: ' + r.condicoes.length + ' condições, ' + r.novos.length + ' novas, ' + r.fechados.length + ' fechadas; csv ' + r.csv);
   for (const a of r.novos) log('  ABERTO [' + a.nivel + '] ' + a.titulo);
   for (const a of r.fechados) log('  fechado ' + a.titulo);
+  // O envio falha à parte: os alertas ficam abertos no ecrã e com avisadoEm a null, e vão na próxima volta.
+  try {
+    const e = await avisarAlertas();
+    if (e.estado !== 'nada') log('avisos: ' + e.estado + (e.alertas ? ' (' + e.alertas + ' alertas)' : '') + (e.resultado ? '; email ' + e.resultado.email + ', push ' + JSON.stringify(e.resultado.push) : ''));
+  } catch (x) {
+    log('avisos falharam:', msg(x));
+  }
 }
 
 async function volta(forcar?: TipoSync) {
@@ -76,6 +86,7 @@ if (args.includes('--uma')) {
   const forcar: TipoSync | undefined = args.includes('--longa') ? 'longa' : args.includes('--inicial') ? 'inicial' : undefined;
   try {
     await garantirIndices();
+    await garantirIndicesAvisos();
     await volta(forcar);
   } catch (e) {
     log('falhou:', e instanceof Error ? e.stack : e);
@@ -85,7 +96,7 @@ if (args.includes('--uma')) {
   }
 } else {
   log('a arrancar: sincronização de ' + SYNC_MS / 60_000 + ' em ' + SYNC_MS / 60_000 + ' min, vigia de 15 em 15 min');
-  await garantirIndices().catch((e) => log('índices por fazer (' + msg(e) + ')'));
+  await Promise.all([garantirIndices(), garantirIndicesAvisos()]).catch((e) => log('índices por fazer (' + msg(e) + ')'));
   ciclo();
   setInterval(ciclo, 60_000);
   for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => process.exit(0));
