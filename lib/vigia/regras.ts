@@ -7,6 +7,7 @@
 //  1. do lado da Google: o diagnóstico dos carregamentos da acção que conta (estado, erros, último carregamento);
 //  2. dos números: dias úteis com cliques e sem conversões, ou com bem menos do que o habitual;
 //  3. do lado do dashboard de leads: se a Google foi de facto buscar o ficheiro (conversionExportLog).
+// Junta dois avisos do resto da conta: anúncios activos reprovados e campanhas limitadas pelo orçamento.
 //
 // Como corre a importação hoje: os cliques e as leads são do dia D; a Google vai buscar o CSV às 03:00 de D+1 e
 // carrega-o às 03:30; as conversões contam no dia do CLIQUE. Por isso um dia só se julga a partir do meio-dia do dia
@@ -44,6 +45,9 @@ export type EntradaVigia = {
   /** Os pedidos da Programação da Google ao CSV (só os dela); null quando não há registos para ler. */
   pedidosCsv: PedidoCsv[] | null;
   ultimaSyncOk: Date | null;
+  /** As campanhas activas limitadas pelo orçamento (o estado principal da Google), e os anúncios activos reprovados. */
+  limitadas?: { id: string; nome: string }[];
+  reprovados?: { id: string; campanha: string; grupo: string; titulo: string; politicas: string[] }[];
   config?: ConfigVigia;
 };
 
@@ -175,7 +179,32 @@ export function avaliar(e: EntradaVigia): Condicao[] {
     }
   }
 
-  // 3. Do lado do dashboard de leads: se a Google foi buscar o ficheiro.
+  // 3. O resto da conta: anúncios reprovados (deixam de aparecer) e campanhas presas no orçamento.
+  if (e.reprovados?.length) {
+    const r = e.reprovados;
+    out.push({
+      chave: 'anuncios-reprovados',
+      nivel: 'aviso',
+      titulo: r.length === 1 ? 'Um anúncio activo foi reprovado' : r.length + ' anúncios activos foram reprovados',
+      texto:
+        r
+          .slice(0, 5)
+          .map((a) => '"' + a.titulo + '" (' + a.campanha + ' · ' + a.grupo + (a.politicas.length ? '; ' + a.politicas.join(', ') : '') + ')')
+          .join('; ') +
+        (r.length > 5 ? ' e mais ' + (r.length - 5) : '') +
+        '. Um anúncio reprovado não aparece. Veja o motivo no Google Ads e corrija, ou recorra.',
+    });
+  }
+  for (const c of e.limitadas ?? []) {
+    out.push({
+      chave: 'campanha-limitada:' + c.id,
+      nivel: 'aviso',
+      titulo: 'A campanha "' + c.nome + '" está limitada pelo orçamento',
+      texto: 'A Google diz que a campanha podia ter mais impressões com mais orçamento por dia. Veja se compensa, pelo custo por conversão.',
+    });
+  }
+
+  // 4. Do lado do dashboard de leads: se a Google foi buscar o ficheiro.
   if (e.pedidosCsv) {
     const ultimo = [...e.pedidosCsv].sort((x, y) => y.at.getTime() - x.at.getTime())[0];
     if (!ultimo || horas(agora - ultimo.at.getTime()) > c.horasSemPedidoCsv) {

@@ -1005,3 +1005,47 @@ h3 {
   font-size: 13px;
   color: var(--ds-muted);
 }
+
+/* ---- Anúncios ---------------------------------------------------------------------------------------------------- */
+
+.gc-pecas-grelha {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 0 32px;
+}
+
+.gc-pecas ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gc-pecas li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--ds-line);
+  font-size: 14px;
+}
+
+.gc-pecas li:first-child {
+  border-top: 0;
+}
+
+details > summary {
+  cursor: pointer;
+  margin: 6px 0;
+}
+
+.gc-lista-simples {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.gc-lista-simples li + li {
+  margin-top: 6px;
+}

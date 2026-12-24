@@ -264,3 +264,94 @@ export function paraAlteracao(l: LinhaAlteracao, agora: Date): DocAlteracao {
     actualizado: agora,
   };
 }
+
+// ---------- Anúncios (o estado de agora e as métricas por dia) ----------
+
+export const GAQL_ANUNCIOS = `SELECT ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad.responsive_search_ad.headlines,
+  ad_group_ad.ad.responsive_search_ad.descriptions, ad_group_ad.ad.responsive_search_ad.path1, ad_group_ad.ad.responsive_search_ad.path2,
+  ad_group_ad.ad.final_urls, ad_group_ad.status, ad_group_ad.policy_summary.approval_status, ad_group_ad.policy_summary.review_status,
+  ad_group_ad.policy_summary.policy_topic_entries, ad_group_ad.ad_strength, ad_group.id, campaign.id
+  FROM ad_group_ad WHERE ad_group_ad.status != 'REMOVED'`;
+
+/** Um título ou uma descrição de um anúncio adaptável, com o desempenho que a Google lhe dá e onde está fixado. */
+export type Peca = { texto: string; desempenho: string; fixado: string };
+
+export type DocAnuncio = {
+  /** `<grupo>~<anúncio>` */
+  _id: string;
+  anuncio: string;
+  tipo: string;
+  estado: string;
+  /** APPROVED, APPROVED_LIMITED, DISAPPROVED, AREA_OF_INTEREST_ONLY */
+  aprovacao: string;
+  revisao: string;
+  /** Os temas das políticas que o limitam ou reprovam. */
+  politicas: string[];
+  /** POOR, AVERAGE, GOOD, EXCELLENT, PENDING */
+  forca: string;
+  titulos: Peca[];
+  descricoes: Peca[];
+  caminho: string;
+  urls: string[];
+  grupo: string;
+  campanha: string;
+  actualizado: Date;
+};
+
+type LinhaPeca = { text?: string; assetPerformanceLabel?: string; pinnedField?: string };
+type LinhaAnuncio = {
+  adGroupAd?: {
+    status?: string;
+    adStrength?: string;
+    policySummary?: { approvalStatus?: string; reviewStatus?: string; policyTopicEntries?: { topic?: string }[] };
+    ad?: {
+      id?: string;
+      type?: string;
+      finalUrls?: string[];
+      responsiveSearchAd?: { headlines?: LinhaPeca[]; descriptions?: LinhaPeca[]; path1?: string; path2?: string };
+    };
+  };
+  adGroup?: { id?: string };
+  campaign?: { id?: string };
+};
+
+const pecas = (xs: LinhaPeca[] | undefined): Peca[] =>
+  (xs ?? []).map((p) => ({ texto: p.text ?? '', desempenho: p.assetPerformanceLabel ?? '', fixado: p.pinnedField ?? '' }));
+
+export function paraAnuncio(l: LinhaAnuncio, agora: Date): DocAnuncio {
+  const a = l.adGroupAd ?? {};
+  const ad = a.ad ?? {};
+  const grupo = String(l.adGroup?.id ?? '');
+  const rsa = ad.responsiveSearchAd ?? {};
+  return {
+    _id: grupo + '~' + String(ad.id ?? ''),
+    anuncio: String(ad.id ?? ''),
+    tipo: ad.type ?? '',
+    estado: a.status ?? '',
+    aprovacao: a.policySummary?.approvalStatus ?? '',
+    revisao: a.policySummary?.reviewStatus ?? '',
+    politicas: (a.policySummary?.policyTopicEntries ?? []).map((p) => p.topic ?? '').filter(Boolean),
+    forca: a.adStrength ?? '',
+    titulos: pecas(rsa.headlines),
+    descricoes: pecas(rsa.descriptions),
+    caminho: [rsa.path1, rsa.path2].filter(Boolean).join('/'),
+    urls: ad.finalUrls ?? [],
+    grupo,
+    campanha: String(l.campaign?.id ?? ''),
+    actualizado: agora,
+  };
+}
+
+export const gaqlDiasAnuncio = (de: string, ate: string) =>
+  `SELECT ad_group_ad.ad.id, ad_group.id, campaign.id, segments.date, ${METRICAS} FROM ad_group_ad WHERE ${entre(de, ate)}`;
+
+export type DocDiaAnuncio = Numeros & { _id: string; anuncio: string; grupo: string; campanha: string; data: string; actualizado: Date };
+
+type LinhaDiaAnuncio = { adGroupAd?: { ad?: { id?: string } }; adGroup?: { id?: string }; campaign?: { id?: string }; segments?: { date?: string }; metrics?: Metricas };
+
+export function paraDiaAnuncio(l: LinhaDiaAnuncio, agora: Date): DocDiaAnuncio {
+  const grupo = String(l.adGroup?.id ?? '');
+  const anuncio = grupo + '~' + String(l.adGroupAd?.ad?.id ?? '');
+  const data = l.segments?.date ?? '';
+  return { _id: anuncio + ':' + data, anuncio, grupo, campanha: String(l.campaign?.id ?? ''), data, ...numeros(l.metrics), actualizado: agora };
+}

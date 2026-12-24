@@ -225,6 +225,15 @@ describe('vigia das conversões', () => {
     expect(chaves(entrada({ ultimaSyncOk: null }))).toEqual(['sync-parada']);
   });
 
+  it('anúncios activos reprovados e campanhas limitadas pelo orçamento', () => {
+    const reprovados = [{ id: 'g~1', campanha: 'Search - URGENTE', grupo: 'Transportadora', titulo: 'Envios urgentes em 1 hora', politicas: ['DESTINATION_NOT_WORKING'] }];
+    const [a, b] = avaliar(entrada({ reprovados, limitadas: [{ id: '20973045281', nome: 'Search - URGENTE' }] }));
+    expect(a).toMatchObject({ chave: 'anuncios-reprovados', nivel: 'aviso', titulo: 'Um anúncio activo foi reprovado' });
+    expect(a.texto).toContain('"Envios urgentes em 1 hora" (Search - URGENTE · Transportadora; DESTINATION_NOT_WORKING)');
+    expect(b).toMatchObject({ chave: 'campanha-limitada:20973045281', nivel: 'aviso' });
+    expect(chaves(entrada({ reprovados: [], limitadas: [] }))).toEqual([]);
+  });
+
   it('os limites vêm da configuração', () => {
     expect(CONFIG_VIGIA.minCliques).toBe(20);
     const dias = historico('2026-12-24', 40, { '2026-12-23': { cliques: 15, conversoes: 0 } });

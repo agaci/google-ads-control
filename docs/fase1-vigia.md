@@ -9,10 +9,10 @@ falhou de 3 a 14/12: as conversões a deixarem de entrar na Google sem ninguém 
 `npm run worker`, ou `npm run worker -- --uma` para uma só volta. Lê a conta real, só para leitura, e escreve na BD
 local.
 
-Cada volta faz 10 consultas, e cada uma gasta 1 operação:
+Cada volta faz 12 consultas, e cada uma gasta 1 operação:
 
-- o estado de agora das campanhas, dos grupos de anúncios e das palavras-chave;
-- as métricas por dia das campanhas, das palavras-chave e dos termos de pesquisa;
+- o estado de agora das campanhas, dos grupos de anúncios, das palavras-chave e dos anúncios;
+- as métricas por dia das campanhas, das palavras-chave, dos termos de pesquisa e dos anúncios;
 - as métricas por hora;
 - o histórico de alterações;
 - as acções de conversão e o diagnóstico dos carregamentos (2 consultas).
@@ -30,7 +30,7 @@ A vigia corre de 15 em 15 minutos e depois de cada sincronização, sem gastar o
 Uma parte nova (como as palavras-chave, que se juntaram depois) faz a sua leitura inicial na primeira volta, seja qual
 for o tipo da volta (`estado.iniciadas`).
 
-Dá umas 250 operações por dia, das 2 880 do Explorer. A hora da última tentativa fica na BD, por isso um reinício do
+Dá umas 300 operações por dia, das 2 880 do Explorer. A hora da última tentativa fica na BD, por isso um reinício do
 contentor não volta a gastar operações. Um trinco na BD (`trincos`) impede duas sincronizações ao mesmo tempo.
 
 Se abrir a página Ligação à Google, gasta uma operação. As outras páginas não gastam nenhuma.
@@ -43,6 +43,7 @@ Se abrir a página Ligação à Google, gasta uma operação. As outras páginas
 | `diasCampanha` | uma linha por campanha e dia: impressões, cliques, custo, conversões (no dia do clique e no da lead) |
 | `grupos`, `palavras` | o estado de agora dos grupos de anúncios e das palavras-chave (correspondência, estado, índice de qualidade) |
 | `diasPalavra`, `diasTermo` | por dia: cada palavra-chave, e cada termo de pesquisa com a palavra que o activou |
+| `anuncios`, `diasAnuncio` | os anúncios (títulos e descrições com o desempenho de cada um, aprovação, força) e as métricas por dia |
 | `horasCampanha` | por campanha, dia e hora (o mapa de calor de Hora e dia) |
 | `alteracoes` | o histórico de alterações da conta, com o antes e o depois de cada campo. Não se apaga: a Google só guarda 30 dias |
 | `accoesConversao` | as acções de conversão e o diagnóstico dos carregamentos da Google |
@@ -78,6 +79,8 @@ Os totais conferem com a Google. Em 24/12, os últimos 30 dias deram 2 505,80 �
 | `csv-sem-pedido` | crítico | O registo do dashboard de leads (`conversionExportLog`) não tem nenhum pedido da Programação há mais de 30 h. |
 | `csv-erro` | crítico | O último pedido da Programação recebeu um erro. |
 | `csv-vazio` | aviso | O ficheiro saiu sem linhas depois de um dia útil. |
+| `anuncios-reprovados` | aviso | Há anúncios activos reprovados, em grupos e campanhas activos. Um anúncio reprovado deixa de aparecer. |
+| `campanha-limitada:<id>` | aviso | A Google diz que uma campanha activa está limitada pelo orçamento. |
 | `sync-parada` | aviso | Há mais de 3 h que não há uma sincronização boa, por isso os números estão velhos. |
 
 Os limites de origem estão em `CONFIG_VIGIA` e mudam-se nas Definições. Os testes, em `tests/unit/vigia.test.ts`, reconstroem o caso de 3 a 14/12 e os
@@ -122,11 +125,13 @@ Todas lêem da nossa BD e não gastam operações.
 | Palavras-chave | A correspondência, o estado, o índice de qualidade e as métricas. Há um filtro para as que gastam sem converter, e a lista das activas sem nenhuma impressão. |
 | Termos de pesquisa | Cada termo, com as palavras-chave que o activaram. O filtro "candidatos a negativa" mostra os que tiveram 2 cliques ou mais, nenhuma conversão e ainda não são negativas. Também se pode procurar por texto. |
 | Hora e dia | O mapa de calor dia da semana × hora, com a média por dia. Uma só cor, mais escura quanto maior o valor. Os totais ficam nas margens, e há uma tabela com todos os números. |
+| Anúncios | Os anúncios adaptáveis, com a aprovação, a força, as métricas e o desempenho de cada título e descrição (Melhor, Bom, Fraco). Por omissão só aparecem os que podem ser mostrados, ou os que tiveram impressões. |
+| Alertas | Os alertas abertos, os que se fecharam nos últimos 90 dias (quanto tempo duraram, se foram avisados) e o que a vigia procura. |
 | Histórico de alterações | Quem mudou o quê, quando e por onde (o site, o Editor, as recomendações, uma regra automática), com o antes e o depois. |
 
 Os períodos são os do Google Ads: "últimos N dias" acaba ontem. Os termos e as horas só vão até 90 dias para trás.
 
 ## O que falta
 
-- A página dos anúncios (RSA): os títulos, o estado de aprovação e o desempenho.
-- Uma página só dos alertas, com o histórico deles. Hoje os alertas abertos aparecem na Visão geral e em Conversões.
+A fase 1 está completa. Ficam para a fase 2 as alterações com segurança: pausar e activar, orçamentos, negativas a
+partir dos termos e horários, sempre com pré-visualização e registo (`docs/estudo-inicial.md`, secção 6).

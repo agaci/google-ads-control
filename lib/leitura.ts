@@ -5,7 +5,7 @@ import type { Document } from 'mongodb';
 import { comPrazo, dbGads } from './db';
 import type { Intervalo } from './gads/campanhas';
 import type { DocCampanha } from './sync/consultas';
-import type { DocAlteracao, DocGrupo, DocPalavra, Numeros } from './sync/estrutura';
+import type { DocAlteracao, DocAnuncio, DocGrupo, DocPalavra, Numeros } from './sync/estrutura';
 
 const SOMAS = {
   impressoes: { $sum: '$impressoes' },
@@ -84,6 +84,30 @@ export async function palavrasSemImpressoes(i: Intervalo, campanha?: string): Pr
   return (await db.collection<DocPalavra>('palavras').find({ estado: 'ENABLED', negativa: false, ...(campanha ? { campanha } : {}) }, comPrazo()).toArray()).filter(
     (p) => !visto.has(p._id) && n.campanhas.get(p.campanha)?.estado === 'ENABLED' && n.grupos.get(p.grupo)?.estado === 'ENABLED',
   );
+}
+
+// ---------- Anúncios ----------
+
+export type LinhaAnuncio = Numeros & { anuncio: DocAnuncio };
+
+/** Os anúncios que não estão removidos, com as métricas do período (a zeros se não tiveram nenhuma). */
+export async function anunciosDoPeriodo(i: Intervalo, campanha?: string): Promise<LinhaAnuncio[]> {
+  const db = await dbGads();
+  const filtro = campanha ? { campanha } : {};
+  const [somas, docs] = await Promise.all([
+    db
+      .collection('diasAnuncio')
+      .aggregate<Numeros & { _id: string }>([{ $match: { ...noIntervalo(i), ...filtro } }, { $group: { _id: '$anuncio', ...SOMAS } }], OPCOES)
+      .toArray(),
+    db.collection<DocAnuncio>('anuncios').find(filtro, comPrazo()).toArray(),
+  ]);
+  const porId = new Map(somas.map((x) => [x._id, x]));
+  return docs
+    .map((a) => {
+      const m = porId.get(a._id);
+      return { anuncio: a, impressoes: m?.impressoes ?? 0, cliques: m?.cliques ?? 0, custo: m?.custo ?? 0, conversoes: m?.conversoes ?? 0 };
+    })
+    .sort((x, y) => y.custo - x.custo || y.impressoes - x.impressoes);
 }
 
 // ---------- Termos de pesquisa ----------

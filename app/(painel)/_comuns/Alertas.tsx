@@ -26,7 +26,7 @@ export function ListaAlertas({ alertas, comLink = false }: { alertas: DocAlerta[
       </ul>
       {comLink && (
         <p className="ds-note">
-          Pormenores em <Link href="/conversoes">Conversões</Link>.
+          Pormenores em <Link href="/alertas">Alertas</Link> e em <Link href="/conversoes">Conversões</Link>.
         </p>
       )}
     </div>

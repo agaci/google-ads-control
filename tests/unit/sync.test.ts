@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JANELAS } from '@/lib/sync/sincronizar';
-import { paraAlteracao, paraDiaPalavra, paraDiaTermo, paraHora, paraPalavra } from '@/lib/sync/estrutura';
+import { paraAnuncio, paraAlteracao, paraDiaPalavra, paraDiaTermo, paraHora, paraPalavra } from '@/lib/sync/estrutura';
 import { diasDaSemanaNoIntervalo } from '@/lib/leitura';
 
 const agora = new Date('2026-12-24T15:00:00Z');
@@ -65,6 +65,29 @@ describe('o resto da conta', () => {
       { campo: 'status', antes: 'ENABLED', depois: 'PAUSED' },
       { campo: 'maximize_conversions.target_cpa_micros', antes: '5000000', depois: '4000000' },
     ]);
+  });
+
+  it('anúncios: os títulos com o desempenho e a posição fixada', () => {
+    const a = paraAnuncio(
+      {
+        adGroupAd: {
+          status: 'ENABLED',
+          adStrength: 'GOOD',
+          policySummary: { approvalStatus: 'APPROVED', reviewStatus: 'REVIEWED' },
+          ad: {
+            id: '688950958219',
+            type: 'RESPONSIVE_SEARCH_AD',
+            finalUrls: ['https://www.yourbox.com.pt/'],
+            responsiveSearchAd: { headlines: [{ text: 'Envios urgentes em 1 hora', assetPerformanceLabel: 'GOOD', pinnedField: 'HEADLINE_1' }], path1: 'urgente' },
+          },
+        },
+        adGroup: { id: '159189448058' },
+        campaign: { id: '20973045281' },
+      },
+      agora,
+    );
+    expect(a).toMatchObject({ _id: '159189448058~688950958219', forca: 'GOOD', aprovacao: 'APPROVED', caminho: 'urgente', politicas: [] });
+    expect(a.titulos).toEqual([{ texto: 'Envios urgentes em 1 hora', desempenho: 'GOOD', fixado: 'HEADLINE_1' }]);
   });
 
   it('as janelas: as alterações nunca pedem mais de 30 dias', () => {

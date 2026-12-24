@@ -7,11 +7,12 @@
 
 import type { ObjectId } from 'mongodb';
 import { comPrazo, dbGads, dbLeads } from '../db';
-import type { DocAccao } from '../sync/consultas';
+import type { DocAccao, DocCampanha } from '../sync/consultas';
+import type { DocAnuncio, DocGrupo } from '../sync/estrutura';
 import { estadoSync } from '../sync/sincronizar';
 import { lerConfig } from '../avisos/servidor';
 import { diaLisboa, somarDias } from '../tempo';
-import { avaliar, type Condicao, type DiaConta, type Nivel, type PedidoCsv } from './regras';
+import { avaliar, type Condicao, type DiaConta, type EntradaVigia, type Nivel, type PedidoCsv } from './regras';
 
 export type DocAlerta = {
   _id?: ObjectId;
@@ -101,6 +102,24 @@ export async function aplicarCondicoes(conds: Condicao[], agora: Date): Promise<
 
 export type ResultadoVigia = { condicoes: Condicao[]; novos: DocAlerta[]; fechados: DocAlerta[]; csv: 'lido' | 'sem registos' | string };
 
+/** As campanhas activas limitadas pelo orçamento e os anúncios activos reprovados (em grupos e campanhas activos). */
+async function contaParaVigia(): Promise<Pick<EntradaVigia, 'limitadas' | 'reprovados'>> {
+  const db = await dbGads();
+  const [cs, gs, as] = await Promise.all([
+    db.collection<DocCampanha>('campanhas').find({ estado: 'ENABLED' }, comPrazo()).toArray(),
+    db.collection<DocGrupo>('grupos').find({ estado: 'ENABLED' }, comPrazo()).toArray(),
+    db.collection<DocAnuncio>('anuncios').find({ estado: 'ENABLED', aprovacao: 'DISAPPROVED' }, comPrazo()).toArray(),
+  ]);
+  const campanhas = new Map(cs.map((c) => [c._id, c]));
+  const grupos = new Map(gs.map((g) => [g._id, g]));
+  return {
+    limitadas: cs.filter((c) => c.motivos.includes('BUDGET_CONSTRAINED')).map((c) => ({ id: c._id, nome: c.nome })),
+    reprovados: as
+      .filter((a) => campanhas.has(a.campanha) && grupos.has(a.grupo))
+      .map((a) => ({ id: a._id, campanha: campanhas.get(a.campanha)!.nome, grupo: grupos.get(a.grupo)!.nome, titulo: a.titulos[0]?.texto ?? 'Anúncio ' + a.anuncio, politicas: a.politicas })),
+  };
+}
+
 /** Uma volta da vigia. */
 export async function vigiar(agora = new Date()): Promise<ResultadoVigia> {
   const desde = somarDias(diaLisboa(agora), -40);
@@ -114,7 +133,8 @@ export async function vigiar(agora = new Date()): Promise<ResultadoVigia> {
   } catch (e) {
     csv = 'erro: ' + (e instanceof Error ? e.message : String(e));
   }
-  const condicoes = avaliar({ agora, dias, accoes, pedidosCsv, ultimaSyncOk: estado?.ultimaOk ?? null, config: config.vigia });
+  const { limitadas, reprovados } = await contaParaVigia();
+  const condicoes = avaliar({ agora, dias, accoes, pedidosCsv, ultimaSyncOk: estado?.ultimaOk ?? null, limitadas, reprovados, config: config.vigia });
   const { novos, fechados } = await aplicarCondicoes(condicoes, agora);
   await (await dbGads()).collection<{ _id: string }>('estado').updateOne(
     { _id: 'vigia' },
@@ -128,9 +148,9 @@ export async function alertasAbertos(): Promise<DocAlerta[]> {
   return (await dbGads()).collection<DocAlerta>('alertas').find({ aberto: true }, comPrazo({ sort: { nivel: -1, abertoEm: -1 } })).toArray();
 }
 
-export async function alertasRecentes(dias = 14): Promise<DocAlerta[]> {
+export async function alertasRecentes(dias = 14, limite = 20): Promise<DocAlerta[]> {
   return (await dbGads())
     .collection<DocAlerta>('alertas')
-    .find({ aberto: false, fechadoEm: { $gte: new Date(Date.now() - dias * 86_400_000) } }, comPrazo({ sort: { fechadoEm: -1 }, limit: 20 }))
+    .find({ aberto: false, fechadoEm: { $gte: new Date(Date.now() - dias * 86_400_000) } }, comPrazo({ sort: { fechadoEm: -1 }, limit: limite }))
     .toArray();
 }
