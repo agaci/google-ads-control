@@ -102,8 +102,9 @@ export default async function Ligacao() {
             </p>
           )}
           <p className="ds-note">
-            De hora a hora, 12 operações (campanhas, grupos, palavras-chave, anúncios, os dias, os termos, as horas, as alterações, as conversões); uma vez por dia relê os últimos 30 dias, porque as
-            conversões importadas contam no dia do clique e mudam os dias de trás.
+            De hora a hora, 14 operações (campanhas, grupos, palavras-chave, anúncios, os dias, os termos, as horas, as alterações, as conversões e os cliques de ontem e de hoje); uma vez
+            por dia relê os últimos 30 dias, porque as conversões importadas contam no dia do clique e mudam os dias de trás. Os cliques, um a um, lêem-se um dia por operação: a
+            primeira leitura traz 90 dias (90 operações, uma vez).
           </p>
         </div>
       </div>

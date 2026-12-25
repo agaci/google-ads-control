@@ -1,21 +1,24 @@
 // O worker (contentor yb-gads-worker, deploy/comgo/docker-compose.yml): a sincronização com a Google de hora a hora
 // (lib/sync/sincronizar.ts), a vigia das conversões a cada 15 minutos (lib/vigia) e o envio dos alertas por email e
-// push (lib/avisos/avisar.ts). A mesma imagem da app, com outro
+// push (lib/avisos/avisar.ts), e de 6 em 6 horas o retorno real (fase 3, lib/negocio/negocio.ts). A mesma imagem da app, com outro
 // comando: corre à parte para a app não ter trabalho de fundo, e para os alertas continuarem se a app encravar.
 //
 // npm run worker          no PC, com o .env.local (a BD local; a conta Google Ads real, só leitura)
 // npm run worker -- --uma uma volta e sai (sincroniza se for a altura, e vigia)
 // npm run worker -- --uma --longa   força a leitura dos últimos 30 dias
+// npm run worker -- --uma --negocio força o retorno (as leads do dashboard de leads, os clientes e os serviços)
 
 import { fechar } from '@/lib/db';
 import { estadoConta } from '@/lib/gads/conta';
-import { estadoSync, garantirIndices, sincronizar, type TipoSync } from '@/lib/sync/sincronizar';
+import { comTrinco, estadoSync, garantirIndices, sincronizar, type TipoSync } from '@/lib/sync/sincronizar';
+import { actualizarNegocio, configLeads, estadoNegocio } from '@/lib/negocio/negocio';
 import { avisarAlertas } from '@/lib/avisos/avisar';
 import { garantirIndicesAvisos } from '@/lib/avisos/servidor';
 import { vigiar } from '@/lib/vigia/vigiar';
 
 const SYNC_MS = Math.max(15, Number(process.env.GADS_SYNC_MIN) || 60) * 60_000;
 const VIGIA_MS = 15 * 60_000;
+const NEGOCIO_MS = 6 * 3600_000;
 const log = (...x: unknown[]) => console.log(new Date().toISOString(), '[worker]', ...x);
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -53,13 +56,27 @@ async function talvezVigiar(forcar: boolean) {
   }
 }
 
-async function volta(forcar?: TipoSync) {
+async function talvezNegocio(forcar: boolean) {
+  if (!configLeads()) return;
+  const e = await estadoNegocio();
+  if (!forcar && e?.ultimaTentativa && Date.now() - e.ultimaTentativa.getTime() < NEGOCIO_MS) return;
+  try {
+    const r = await comTrinco('negocio', 10 * 60_000, () => actualizarNegocio());
+    if (!r) return log('retorno já a correr noutro lado');
+    log('retorno ok: ' + r.recebidas + ' leads do dashboard, ' + r.leads + ' no último ano, ' + r.comClique + ' com clique, ' + r.clientes + ' clientes com serviços');
+  } catch (x) {
+    log('retorno falhou:', msg(x));
+  }
+}
+
+async function volta(forcar?: TipoSync, negocio = false) {
   const conta = estadoConta();
   if (!conta.ok) {
     log('sem conta de serviço (' + conta.motivo + '); só a vigia');
   } else {
     try {
       const fez = await talvezSincronizar(forcar);
+      await talvezNegocio(negocio);
       if (fez) return talvezVigiar(true);
     } catch (e) {
       log('sincronização falhou:', msg(e));
@@ -87,7 +104,7 @@ if (args.includes('--uma')) {
   try {
     await garantirIndices();
     await garantirIndicesAvisos();
-    await volta(forcar);
+    await volta(forcar, args.includes('--negocio'));
   } catch (e) {
     log('falhou:', e instanceof Error ? e.stack : e);
     process.exitCode = 1;
@@ -95,7 +112,7 @@ if (args.includes('--uma')) {
     await fechar();
   }
 } else {
-  log('a arrancar: sincronização de ' + SYNC_MS / 60_000 + ' em ' + SYNC_MS / 60_000 + ' min, vigia de 15 em 15 min');
+  log('a arrancar: sincronização de ' + SYNC_MS / 60_000 + ' em ' + SYNC_MS / 60_000 + ' min, vigia de 15 em 15 min, ' + (configLeads() ? 'retorno de 6 em 6 h' : 'retorno desligado (falta o GADS_LEADS_TOKEN)'));
   await Promise.all([garantirIndices(), garantirIndicesAvisos()]).catch((e) => log('índices por fazer (' + msg(e) + ')'));
   ciclo();
   setInterval(ciclo, 60_000);

@@ -3,13 +3,14 @@
 // carregamentos e o histórico de alterações, e guarda tudo na yb_gads. Os ecrãs lêem daí: rápidos, e sem gastar quota
 // a cada visita.
 //
-// Corre no worker (worker/index.ts), de hora a hora. Cada volta gasta 12 operações, uma por consulta. O intervalo de
-// dias de cada uma depende da volta (JANELAS):
+// Corre no worker (worker/index.ts), de hora a hora. Cada volta gasta 14 operações, uma por consulta (os cliques, uma
+// por dia lido: 2 na volta da hora, 7 na longa, 90 na inicial). O intervalo de dias de cada uma depende da volta
+// (JANELAS):
 //  - "hora": de anteontem a hoje (as métricas chegam com umas 3 h de atraso e mudam durante o dia);
 //  - "longa", uma vez por dia: os últimos 30 dias (as conversões importadas contam no dia do clique, por isso os dias
 //    de trás também mudam);
 //  - "inicial", na primeira vez de cada parte: 400 dias (90 nos termos e nas horas, que são muitas linhas).
-// Dá cerca de 300 operações por dia, das 2 880 do Explorer.
+// Dá cerca de 350 operações por dia, das 2 880 do Explorer.
 
 import type { AnyBulkWriteOperation, Document, Filter } from 'mongodb';
 import { dbGads } from '../db';
@@ -53,10 +54,14 @@ import {
   type DocHora,
   type DocPalavra,
 } from './estrutura';
+import { gaqlCliques, paraClique, type DocClique } from './cliques';
 
 export type TipoSync = 'hora' | 'longa' | 'inicial';
-export type ParteComDias = 'dias' | 'palavras' | 'termos' | 'horas' | 'anuncios' | 'alteracoes';
-/** Quantos dias (até hoje) lê cada parte em cada tipo de volta. A Google só guarda 30 dias de alterações. */
+export type ParteComDias = 'dias' | 'palavras' | 'termos' | 'horas' | 'anuncios' | 'alteracoes' | 'cliques';
+/**
+ * Quantos dias (até hoje) lê cada parte em cada tipo de volta. A Google só guarda 30 dias de alterações e 90 de cliques
+ * (click_view, um dia por consulta).
+ */
 export const JANELAS: Record<ParteComDias, Record<TipoSync, number>> = {
   dias: { hora: 3, longa: 30, inicial: 400 },
   palavras: { hora: 3, longa: 30, inicial: 400 },
@@ -64,6 +69,7 @@ export const JANELAS: Record<ParteComDias, Record<TipoSync, number>> = {
   horas: { hora: 3, longa: 30, inicial: 90 },
   anuncios: { hora: 3, longa: 30, inicial: 400 },
   alteracoes: { hora: 2, longa: 29, inicial: 29 },
+  cliques: { hora: 2, longa: 7, inicial: 90 },
 };
 export const DIAS_POR_TIPO = JANELAS.dias;
 /** Os nomes das partes com dias no registo (o ecrã de Ligação à Google). */
@@ -74,6 +80,7 @@ const NOME_PARTE: Record<ParteComDias, string> = {
   horas: 'horas',
   anuncios: 'anúncios por dia',
   alteracoes: 'alterações',
+  cliques: 'cliques',
 };
 /** De quanto em quanto tempo se refaz a leitura longa. */
 const LONGA_CADA_MS = 20 * 3600_000;
@@ -103,6 +110,7 @@ export async function garantirIndices(): Promise<void> {
     db.collection('diasTermo').createIndex({ data: 1 }),
     db.collection('horasCampanha').createIndex({ data: 1 }),
     db.collection('diasAnuncio').createIndex({ data: 1 }),
+    db.collection('cliques').createIndex({ data: 1 }),
     db.collection('alteracoes').createIndex({ em: -1 }),
     db.collection('escritas').createIndex({ previstoEm: -1 }),
     db.collection('sincronizacoes').createIndex({ inicio: -1 }),
@@ -265,6 +273,24 @@ export async function sincronizar(forcar?: TipoSync): Promise<Sincronizacao | nu
         return docs.length;
       });
       if (!ok) iniciadas.splice(iniciadas.indexOf('alteracoes'), 1);
+    }
+
+    // Os cliques: o click_view só se lê um dia de cada vez. Os dias lidos substituem-se; os de fora ficam.
+    {
+      const de = desde('cliques');
+      const ok = await parte(NOME_PARTE.cliques, partes, async () => {
+        const docs: DocClique[] = [];
+        for (let dia = de; dia <= hoje; dia = somarDias(dia, 1)) {
+          operacoes++;
+          for (const l of await pesquisar(gaqlCliques(dia), 120_000)) {
+            const d = paraClique(l as never, inicio);
+            if (d._id && d.data) docs.push(d);
+          }
+        }
+        await guardar<DocClique>('cliques', docs, inicio, { data: { $gte: de, $lte: hoje } });
+        return docs.length;
+      });
+      if (!ok) iniciadas.splice(iniciadas.indexOf('cliques'), 1);
     }
 
     await parte('conversões', partes, async () => {

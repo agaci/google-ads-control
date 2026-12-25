@@ -62,7 +62,7 @@ passo à parte, no fim: precisa das alterações da yourbox-next, que estão no 
 6. Ver se arrancaram bem:
    - `docker compose ps`: os dois contentores em "Up", e o `yb-gads` a ficar "healthy" ao fim de uns segundos;
    - `docker logs --tail 30 yb-gads-worker`: ao fim de um minuto deve aparecer
-     `sincronização inicial ok, 12 operações` e a seguir `vigia: …`. A primeira volta traz 400 dias;
+     `sincronização inicial ok, 102 operações` (90 delas são os cliques, um dia de cada vez) e a seguir `vigia: …`. A primeira volta traz 400 dias;
    - `docker logs --tail 30 yb-gads`: sem erros.
 
 7. Publicar o endereço na Cloudflare: túnel `comgo` → Routes → Add route → Published application, com
@@ -106,6 +106,23 @@ Depois de revistas e aprovadas as alterações da yourbox-next (ramo `feat/link-
 3. Aqui: `docker compose up -d yb-gads`.
 4. Na Yourbox, actualizar a app nova (o `yb-next-teste`) como de costume. O item "Google Ads" aparece em Administração,
    só para os administradores.
+
+## Ligar o retorno (fase 3)
+
+Depois de revista e aprovada a rota do dashboard de leads (ramo `feat/leads-para-google-ads`, `docs/fase3-retorno.md`):
+
+1. Gerar o segredo e escrevê-lo nos dois `.env` sem aparecer no ecrã (o do dashboard de leads é o `.env.local`, na
+   pasta dele):
+
+   ```
+   S=$(openssl rand -base64 36) && printf '\nGADS_LEADS_TOKEN=%s\n' "$S" >> ~/dashboard-leads-control/.env.local && sed -i "s|^GADS_LEADS_TOKEN=$|GADS_LEADS_TOKEN=$S|" ~/google-ads-control/deploy/comgo/.env && grep -q "^GADS_LEADS_TOKEN=." ~/google-ads-control/deploy/comgo/.env || printf '\nGADS_LEADS_TOKEN=%s\n' "$S" >> ~/google-ads-control/deploy/comgo/.env; unset S
+   ```
+
+2. Actualizar o dashboard de leads como de costume (o `DEPLOY.md` dele).
+3. Aqui: `cd ~/google-ads-control && git pull && cd deploy/comgo && docker compose up -d --build`.
+4. Ao fim de uns minutos, `docker logs --tail 30 yb-gads-worker` deve mostrar `retorno ok: … leads do dashboard, … com
+   clique, … clientes com serviços`. Se mostrar `recusou o segredo`, os dois valores não são iguais.
+5. Abrir `https://ads.yourbox.pt/retorno`.
 
 ## Actualizar
 

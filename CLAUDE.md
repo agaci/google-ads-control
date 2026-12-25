@@ -13,6 +13,7 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
 - `docs/fase1-vigia.md`: o worker (sincronização de hora a hora), as colecções da `yb_gads`, as páginas e as regras da vigia das
   conversões.
 - `docs/fase2-alteracoes.md`: as alterações (pré-visualizar, confirmar, registo), os travões, a conta de teste.
+- `docs/fase3-retorno.md`: o retorno real (cliques, leads, clientes, serviços, margem), a rota do dashboard de leads.
 - `deploy/comgo/LEIA-ME.md`: a instalação no servidor.
 - Projectos vizinhos (ler; só mexer quando combinado):
   - `C:\projects\yourbox-next`: a plataforma, o modelo técnico e visual (o `CLAUDE.md` dela tem as regras de que
@@ -68,5 +69,10 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   `mutar()` nunca se chama sem `exigirEscrita()`. A conta de teste corre à parte: `npm run teste:dev` (porta 3401, BD
   `yb_gads_teste`, `.env.teste.local`) e `npm run teste:worker`.
 - O registo dos pedidos da Google ao CSV (`conversionExportLog`) é do dashboard de leads: só se lê (`dbLeads()`).
+- O retorno (fase 3, `lib/negocio/`): `atribuir.ts` (puro: lead → cliente → serviços), `negocio.ts` (de 6 em 6 h no
+  worker: pede as leads ao dashboard de leads com `GADS_LEADS_TOKEN`, junta os `cliques` do click_view e lê na weby os
+  contactos, os clientes e os serviços; guarda em `leads`, sem dados pessoais), `leitura.ts` (o ecrã Retorno). Os
+  testes do retorno estão em `tests/unit/retorno.test.ts`: com o nome `negocio.test.ts` o vitest não carregava o
+  ficheiro ("Cannot read properties of undefined (reading 'config')").
 - Sessões próprias (`lib/auth/sessoes.ts`), com a password no formato do Meteor (`lib/auth/meteor.ts`). Em cada pedido
   confirma-se na weby que a pessoa continua administradora.
