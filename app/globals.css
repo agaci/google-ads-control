@@ -768,6 +768,18 @@ h3 {
   font-size: 12px;
 }
 
+/* As partes de cada sincronização (Ligação): uma etiqueta e o resto em texto corrido, para a linha não crescer. */
+.gc-partes {
+  min-width: 320px;
+  white-space: normal;
+}
+
+.gc-partes .gc-sub {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
 .gc-sub-inline {
   color: var(--ds-muted);
   font-size: 12px;

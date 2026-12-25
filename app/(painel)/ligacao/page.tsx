@@ -75,12 +75,21 @@ export default async function Ligacao() {
                       <td>{TIPOS[v.tipo]}</td>
                       <td className="ds-num">{v.operacoes}</td>
                       <td className="ds-num">{((v.fim.getTime() - v.inicio.getTime()) / 1000).toLocaleString('pt-PT', { maximumFractionDigits: 1 })} s</td>
-                      <td>
-                        {v.partes.map((p) => (
-                          <span key={p.nome} className={'ds-tag ' + (p.ok ? 'ds-tag--ok' : 'ds-tag--danger')} title={p.erro} style={{ marginRight: 4 }}>
-                            {p.nome} {p.ok ? p.linhas : 'erro'}
-                          </span>
-                        ))}
+                      <td className="gc-partes">
+                        {v.partes
+                          .filter((p) => !p.ok)
+                          .map((p) => (
+                            <span key={p.nome} className="ds-tag ds-tag--danger" title={p.erro} style={{ marginRight: 4 }}>
+                              {p.nome}: erro
+                            </span>
+                          ))}
+                        {v.partes.every((p) => p.ok) && <span className="ds-tag ds-tag--ok">todas bem</span>}
+                        <span className="gc-sub">
+                          {v.partes
+                            .filter((p) => p.ok)
+                            .map((p) => p.nome + ' ' + p.linhas.toLocaleString('pt-PT'))
+                            .join(' · ')}
+                        </span>
                       </td>
                     </tr>
                   ))}

@@ -182,7 +182,7 @@ export default async function Conversoes() {
           </table>
         </div>
         <p className="ds-note">
-          As conversões de um dia só entram no dia seguinte, depois de a Google ir buscar o ficheiro às 03:00. Por isso a vigia só julga um
+          As conversões de um dia só entram no dia seguinte, depois de a Google ir buscar o ficheiro, por volta das 03:30. Por isso a vigia só julga um
           dia a partir do meio-dia do dia seguinte, e só os dias com 20 cliques ou mais (os fins-de-semana ficam de fora).
         </p>
       </div>

@@ -9,7 +9,7 @@
 //  3. do lado do dashboard de leads: se a Google foi de facto buscar o ficheiro (conversionExportLog).
 // Junta dois avisos do resto da conta: anúncios activos reprovados e campanhas limitadas pelo orçamento.
 //
-// Como corre a importação hoje: os cliques e as leads são do dia D; a Google vai buscar o CSV às 03:00 de D+1 e
+// Como corre a importação hoje: os cliques e as leads são do dia D; a Google vai buscar o CSV às 03:27 de D+1 e
 // carrega-o às 03:30; as conversões contam no dia do CLIQUE. Por isso um dia só se julga a partir do meio-dia do dia
 // seguinte. O resumo dos carregamentos da Google chega com quase um dia de atraso: não serve para o "hoje".
 
@@ -27,7 +27,7 @@ export type ConfigVigia = {
   minCliques: number;
   /** Sem carregamento novo há mais do que isto: alarme. 80 h cobre o fim-de-semana e o atraso do resumo. */
   horasSemCarregamento: number;
-  /** A Google não vai buscar o ficheiro há mais do que isto: alarme (a Programação é diária, às 03:00). */
+  /** A Google não vai buscar o ficheiro há mais do que isto: alarme (a Programação é diária, às 03:27). */
   horasSemPedidoCsv: number;
   /** Aviso quando a taxa de conversão dos últimos dias úteis cai abaixo desta fracção da habitual. */
   quedaTaxa: number;

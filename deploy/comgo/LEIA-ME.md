@@ -31,16 +31,31 @@ passo à parte, no fim: precisa das alterações da yourbox-next, que estão no 
      emails dos alertas. Sem ele, os emails ficam só no registo e o push funciona na mesma;
    - `ENTRADA_SEGREDO`: pode ficar vazio por agora. Só serve para o link do backoffice (ver "O link no menu", em baixo).
 
-3. Confirmar o nome da rede da Yourbox: `docker network ls | grep interna` deve mostrar `yb-teste_interna`. Se mostrar
-   outro nome, pô-lo em `REDE_YOURBOX` no `.env`.
+3. Confirmar em que rede está o Mongo da Yourbox:
 
-4. Pôr a chave da conta de serviço da Google:
-   1. `mkdir -p segredos`
-   2. Copiar para `~/google-ads-control/deploy/comgo/segredos/` o ficheiro do PC
-      `C:\segredos\google-ads\conta-servico.json`, com o nome `gads-conta-servico.json`. Copia-se como se copiam os
-      outros segredos do servidor, nunca por email ou chat. A partir do Ubuntu, o disco do Windows está em `/mnt/c/`.
+   ```
+   docker inspect yb-mongo-teste --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+   ```
+
+   Deve mostrar `yb-teste_interna`. Se mostrar outro nome, pô-lo em `REDE_YOURBOX` no `.env`. (O
+   `docker network ls | grep interna` pode não a mostrar: o que conta é esta resposta.)
+
+4. Pôr a chave da conta de serviço da Google. Está no PC de desenvolvimento, em
+   `C:\segredos\google-ads\conta-servico.json`, que não é o servidor: passa-se por copiar e colar, nunca por email ou
+   chat.
+   1. No PC, abrir o ficheiro com o Bloco de Notas, Ctrl+A e Ctrl+C.
+   2. No servidor: `mkdir -p segredos && nano segredos/gads-conta-servico.json`, colar (Ctrl+Shift+V), gravar (Ctrl+O,
+      Enter) e sair (Ctrl+X).
    3. `chmod 644 segredos/gads-conta-servico.json`, para o contentor (que corre com o utilizador `node`) o conseguir
       ler.
+   4. Confirmar, sem mostrar a chave:
+
+      ```
+      python3 -c "import json;d=json.load(open('segredos/gads-conta-servico.json'));print('ok', d.get('type'), 'private_key' in d)"
+      ```
+
+      Deve mostrar `ok service_account True`. Se der erro, a colagem ficou incompleta: abrir de novo com o `nano`,
+      apagar tudo e colar outra vez.
 
 5. Compilar e arrancar: `docker compose up -d --build`. A primeira compilação demora uns minutos.
 
@@ -51,16 +66,19 @@ passo à parte, no fim: precisa das alterações da yourbox-next, que estão no 
    - `docker logs --tail 30 yb-gads`: sem erros.
 
 7. Publicar o endereço na Cloudflare: túnel `comgo` → Routes → Add route → Published application, com
-   `ads.yourbox.pt` → `http://yb-gads:3400`. Recomendo protegê-lo também com o Cloudflare Access, só com os emails dos
-   administradores, como o `espelho.yourbox.pt`.
+   `ads.yourbox.pt` → `http://yb-gads:3400`.
+
+   Sem Cloudflare Access por agora: o Zero Trust não está activado nesta conta da Cloudflare (25/12/2026). A app só
+   deixa entrar os administradores da Yourbox e confirma-o na weby em cada pedido. Se um dia se activar o Zero Trust,
+   juntar-lhe uma aplicação "Self-hosted" para `ads.yourbox.pt`, só com os emails dos administradores.
 
 8. Abrir `https://ads.yourbox.pt/ligacao`, entrar com o email e a password da Yourbox, e confirmar:
    - os quatro passos da ligação a verde;
    - a Sincronização com a primeira volta;
    - em "Alterações (fase 2)": "Alterações desligadas: esta é a conta real". É o esperado.
 
-9. Abrir Conversões. No quadro "O ficheiro do dashboard de leads" devem aparecer os pedidos da Google ao CSV, às 03:00
-   de cada dia. Se aparecer "Sem registos para ler", o dashboard de leads guarda o registo noutra BD:
+9. Abrir Conversões. No quadro "O ficheiro do dashboard de leads" devem aparecer os pedidos da Google ao CSV, às 03:27
+   de cada dia, com resposta 200. Se aparecer "Sem registos para ler", o dashboard de leads guarda o registo noutra BD:
    1. Ver qual: `docker exec yourbox-leads printenv MONGODB_DB`. Se não mostrar nada, é a `weby`.
    2. Se não for `weby`, pôr esse nome em `MONGO_BD_LEADS` no `.env` e fazer `docker compose up -d`.
    3. Se continuar "Sem registos para ler", o dashboard de leads usa outro Mongo. Diz-me, e a regra do CSV fica parada
@@ -70,9 +88,12 @@ passo à parte, no fim: precisa das alterações da yourbox-next, que estão no 
     1. Escolher quem recebe os alertas por email.
     2. Carregar em "Receber os alertas neste browser", para o push.
     3. Gravar.
-    4. Carregar em "Enviar um aviso de teste" e confirmar que chega o email e a notificação.
+    4. Carregar em "Enviar um aviso de teste" e confirmar que chega o email e a notificação. No Windows, a notificação
+       pode ir direita ao centro de notificações (Windows + N) sem aparecer no ecrã.
 
-11. No PC, deixar de correr o `npm run worker`. Ele gasta a mesma quota da Google que o servidor.
+11. No PC, não deixar a correr o `npm run worker`: gasta a mesma quota da Google que o servidor.
+
+Instalado assim a 25/12/2026, com tudo confirmado: a ligação, a sincronização, os pedidos ao CSV, o email e o push.
 
 ## O link no menu do backoffice
 

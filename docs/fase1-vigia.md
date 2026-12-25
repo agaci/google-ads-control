@@ -59,7 +59,7 @@ Os totais conferem com a Google. Em 24/12, os últimos 30 dias deram 2 505,80 �
 ## Como funciona hoje a importação
 
 - Os cliques e as leads são do dia D.
-- Às 03:00 de D+1, a Programação do Google Ads vai buscar o CSV ao dashboard de leads, e carrega-o por volta das 03:30.
+- Às 03:27 de D+1, a Programação do Google Ads vai buscar o CSV ao dashboard de leads, e carrega-o por volta das 03:31.
 - As conversões contam no dia do clique.
 - O resumo de carregamentos da Google (Objetivos > Carregamentos > Diagnóstico) chega com quase um dia de atraso.
 - Na conta há uma só acção que conta para as Conversões, "Lead Yourbox", do tipo importação de cliques. As outras 12
