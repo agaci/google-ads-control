@@ -64,8 +64,9 @@ export default async function RetornoPagina({ searchParams }: { searchParams: Pr
   const periodo = lerPeriodo(sp.periodo, 'LAST_90_DAYS');
   const campanha = sp.campanha || undefined;
   const i = intervalo(periodo, hojeNaConta());
-  const ligado = !!configLeads();
   const [r, n, estado, ha] = await Promise.all([retornoDoPeriodo(i, campanha), nomes(), estadoNegocio(), haLeads()]);
+  // O segredo só o worker o tem: a app sabe que o retorno está ligado por já ter corrido.
+  const ligado = !!configLeads() || !!estado?.ultimaOk;
   const palavras = await palavrasPorId(r.porPalavra.slice(0, LIMITE_PALAVRAS).map((l) => l.id));
   const t = r.total;
 
@@ -158,7 +159,9 @@ export default async function RetornoPagina({ searchParams }: { searchParams: Pr
                       <tr key={l.id}>
                         <td>
                           <span className="ds-nr">{p ? comCorrespondencia(p.texto, p.correspondencia) : 'Palavra ' + l.id}</span>
-                          <div className="gc-sub">{p ? n.grupos.get(p.grupo)?.nome ?? '' : 'já não existe'}</div>
+                          <div className="gc-sub">
+                            {p ? [campanha ? null : n.campanhas.get(p.campanha)?.nome, n.grupos.get(p.grupo)?.nome].filter(Boolean).join(' · ') : 'já não existe'}
+                          </div>
                         </td>
                         <Numeros l={l} />
                       </tr>

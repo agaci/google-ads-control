@@ -102,11 +102,11 @@ export async function haLeads(): Promise<boolean> {
 }
 
 /** As palavras-chave pelo _id (o texto e a correspondência para a tabela). */
-export async function palavrasPorId(ids: string[]): Promise<Map<string, { texto: string; correspondencia: string; grupo: string }>> {
+export async function palavrasPorId(ids: string[]): Promise<Map<string, { texto: string; correspondencia: string; grupo: string; campanha: string }>> {
   if (!ids.length) return new Map();
   const docs = await (await dbGads())
-    .collection<{ _id: string; texto: string; correspondencia: string; grupo: string }>('palavras')
-    .find({ _id: { $in: ids } }, { projection: { texto: 1, correspondencia: 1, grupo: 1 }, maxTimeMS: 10_000 })
+    .collection<{ _id: string; texto: string; correspondencia: string; grupo: string; campanha: string }>('palavras')
+    .find({ _id: { $in: ids } }, { projection: { texto: 1, correspondencia: 1, grupo: 1, campanha: 1 }, maxTimeMS: 10_000 })
     .toArray();
   return new Map(docs.map((d) => [d._id, d]));
 }
