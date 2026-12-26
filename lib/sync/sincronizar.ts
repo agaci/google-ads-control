@@ -3,14 +3,15 @@
 // carregamentos e o histórico de alterações, e guarda tudo na yb_gads. Os ecrãs lêem daí: rápidos, e sem gastar quota
 // a cada visita.
 //
-// Corre no worker (worker/index.ts), de hora a hora. Cada volta gasta 14 operações, uma por consulta (os cliques, uma
+// Corre no worker (worker/index.ts), de hora a hora. Cada volta gasta 15 operações, uma por consulta (os cliques, uma
 // por dia lido: 2 na volta da hora, 7 na longa, 90 na inicial). O intervalo de dias de cada uma depende da volta
 // (JANELAS):
 //  - "hora": de anteontem a hoje (as métricas chegam com umas 3 h de atraso e mudam durante o dia);
 //  - "longa", uma vez por dia: os últimos 30 dias (as conversões importadas contam no dia do clique, por isso os dias
 //    de trás também mudam);
 //  - "inicial", na primeira vez de cada parte: 400 dias (90 nos termos e nas horas, que são muitas linhas).
-// Dá cerca de 350 operações por dia, das 2 880 do Explorer.
+// Dá cerca de 370 operações por dia, das 2 880 do Explorer. As zonas de Portugal (para escolher pelo nome) lêem-se uma vez
+// por mês.
 
 import type { AnyBulkWriteOperation, Document, Filter } from 'mongodb';
 import { dbGads } from '../db';
@@ -55,6 +56,10 @@ import {
   type DocPalavra,
 } from './estrutura';
 import { gaqlCliques, paraClique, type DocClique } from './cliques';
+import { GAQL_CRITERIOS, GAQL_GEO, paraCriterio, paraGeo, type DocCriterio, type DocGeo } from './criterios';
+
+/** De quanto em quanto tempo se relê a lista das zonas de Portugal (muda muito pouco). */
+const GEO_CADA_MS = 30 * 24 * 3600_000;
 
 export type TipoSync = 'hora' | 'longa' | 'inicial';
 export type ParteComDias = 'dias' | 'palavras' | 'termos' | 'horas' | 'anuncios' | 'alteracoes' | 'cliques';
@@ -111,6 +116,7 @@ export async function garantirIndices(): Promise<void> {
     db.collection('horasCampanha').createIndex({ data: 1 }),
     db.collection('diasAnuncio').createIndex({ data: 1 }),
     db.collection('cliques').createIndex({ data: 1 }),
+    db.collection('criteriosCampanha').createIndex({ campanha: 1 }),
     db.collection('alteracoes').createIndex({ em: -1 }),
     db.collection('escritas').createIndex({ previstoEm: -1 }),
     db.collection('sincronizacoes').createIndex({ inicio: -1 }),
@@ -229,6 +235,24 @@ export async function sincronizar(forcar?: TipoSync): Promise<Sincronizacao | nu
       await guardar<DocCampanha>('campanhas', docs, inicio);
       return docs.length;
     });
+
+    // As zonas e os horários de cada campanha (fase 4): o estado de agora, para o ecrã e para as janelas de alteração.
+    await parte('zonas e horários', partes, async () => {
+      operacoes++;
+      const docs = (await pesquisar(GAQL_CRITERIOS, 60_000)).map((l) => paraCriterio(l, inicio)).filter((d): d is DocCriterio => !!d);
+      await guardar<DocCriterio>('criteriosCampanha', docs, inicio);
+      return docs.length;
+    });
+    // A lista das zonas de Portugal: só se ainda não houver, ou de mês a mês.
+    const geoUltimo = await db.collection<DocGeo>('geo').findOne({}, { sort: { actualizado: -1 }, projection: { actualizado: 1 }, maxTimeMS: 10_000 });
+    if (!geoUltimo || inicio.getTime() - geoUltimo.actualizado.getTime() > GEO_CADA_MS) {
+      await parte('zonas de Portugal', partes, async () => {
+        operacoes++;
+        const docs = (await pesquisar(GAQL_GEO, 60_000)).map((l) => paraGeo(l, inicio)).filter((d): d is DocGeo => !!d);
+        if (docs.length) await guardar<DocGeo>('geo', docs, inicio);
+        return docs.length;
+      });
+    }
 
     // Um dia que deixou de ter linha (ex.: o gasto foi corrigido para zero) sai; os dias fora do intervalo ficam.
     const diasOk = await porDias<DocDia>('dias', 'diasCampanha', gaqlDias, paraDia);

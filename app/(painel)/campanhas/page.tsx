@@ -1,5 +1,6 @@
-// Campanhas: todas as campanhas (também as em pausa), com o estado que o Google Ads mostra, o orçamento, a licitação e
-// as métricas do período, e por baixo de cada uma os grupos de anúncios. Lê da nossa BD: não gasta quota.
+// Campanhas: todas as campanhas (também as em pausa), com o estado que o Google Ads mostra, o orçamento, a licitação, o
+// horário e as zonas, e as métricas do período, e por baixo de cada uma os grupos de anúncios. Lê da nossa BD: não gasta
+// quota. Com a escrita ligada: pausar e activar, orçamento, horário, zonas, a quem mostra, remover (fases 2 e 4).
 
 import Alterar from '../_comuns/Alterar';
 import { AvisoEscrita } from '../_comuns/AvisoEscrita';
@@ -7,7 +8,8 @@ import { Periodos } from '../_comuns/Filtros';
 import { estadoEscrita } from '@/lib/escrita/guarda';
 import { campanhasDoPeriodo, hojeNaConta, intervalo, lerPeriodo, NOMES, PERIODOS, type Campanha } from '@/lib/gads/campanhas';
 import { euros, inteiro, pct, porCada, umaCasa } from '@/lib/formato';
-import { gruposDoPeriodo, listaCampanhas, nomes, type LinhaGrupo } from '@/lib/leitura';
+import { gruposDoPeriodo, listaCampanhas, nomes, zonasEHorarios, type LinhaGrupo, type ZonasEHorario } from '@/lib/leitura';
+import { resumoHorario } from '@/lib/sync/criterios';
 import { diaCurto } from '@/lib/tempo';
 
 export const metadata = { title: 'Campanhas' };
@@ -46,8 +48,11 @@ function BotaoEstado({ tipo, id, estado }: { tipo: 'campanha' | 'grupo'; id: str
   );
 }
 
-function Linha({ c, grupos, n, escrita }: { c: Campanha; grupos: LinhaGrupo[]; n: Awaited<ReturnType<typeof nomes>>; escrita: boolean }) {
+function Linha({ c, grupos, n, escrita, ze }: { c: Campanha; grupos: LinhaGrupo[]; n: Awaited<ReturnType<typeof nomes>>; escrita: boolean; ze?: ZonasEHorario }) {
   const motivos = c.motivos.map((m) => MOTIVOS[m]).filter(Boolean);
+  const presenca = n.campanhas.get(c.id)?.presenca ?? '';
+  const zonas = ze?.incluir ?? [];
+  const textoZonas = zonas.length ? (zonas.length <= 3 ? zonas.map((z) => z.nome).join(', ') : zonas.length + ' zonas') : 'sem zonas (o mundo inteiro)';
   return (
     <>
       <tr>
@@ -56,10 +61,21 @@ function Linha({ c, grupos, n, escrita }: { c: Campanha; grupos: LinhaGrupo[]; n
           <div className="gc-sub">
             {NOMES[c.tipo] ?? c.tipo} · {NOMES[c.licitacao] ?? c.licitacao}
           </div>
-          {escrita && (
+          {c.estado !== 'REMOVED' && (
+            <div className="gc-sub" title={zonas.map((z) => z.nome).join(', ')}>
+              Horário: {resumoHorario(ze?.horario ?? [])} · {textoZonas}
+              {(ze?.excluir.length ?? 0) > 0 ? ', ' + ze!.excluir.length + ' excluídas' : ''}
+              {presenca === 'PRESENCE_OR_INTEREST' ? ' · também a quem se interessa' : ''}
+            </div>
+          )}
+          {escrita && c.estado !== 'REMOVED' && (
             <div className="gc-accoes">
               <BotaoEstado tipo="campanha" id={c.id} estado={c.estado} />
-              {c.estado !== 'REMOVED' && <Alterar rotulo="Orçamento" pedido={{ accao: 'orcamento', campanha: c.id }} campos={{ tipo: 'orcamento', euros: c.orcamentoDia }} />}
+              <Alterar rotulo="Orçamento" pedido={{ accao: 'orcamento', campanha: c.id }} campos={{ tipo: 'orcamento', euros: c.orcamentoDia }} />
+              <Alterar rotulo="Horário" pedido={{ accao: 'horario', campanha: c.id }} campos={{ tipo: 'horario', intervalos: ze?.horario ?? [] }} />
+              <Alterar rotulo="Zonas" pedido={{ accao: 'zonas', campanha: c.id }} campos={{ tipo: 'zonas', incluir: ze?.incluir ?? [], excluir: ze?.excluir ?? [] }} />
+              <Alterar rotulo="A quem mostra" pedido={{ accao: 'presenca', campanha: c.id }} campos={{ tipo: 'presenca', actual: presenca }} />
+              <Alterar rotulo="Remover" pedido={{ accao: 'remover', tipo: 'campanha', id: c.id }} perigo />
             </div>
           )}
         </td>
@@ -92,6 +108,7 @@ function Linha({ c, grupos, n, escrita }: { c: Campanha; grupos: LinhaGrupo[]; n
               {escrita && doc && (
                 <div className="gc-accoes">
                   <BotaoEstado tipo="grupo" id={doc._id} estado={doc.estado} />
+                  {doc.estado !== 'REMOVED' && <Alterar rotulo="Remover" pedido={{ accao: 'remover', tipo: 'grupo', id: doc._id }} perigo />}
                 </div>
               )}
             </td>
@@ -115,7 +132,7 @@ function Linha({ c, grupos, n, escrita }: { c: Campanha; grupos: LinhaGrupo[]; n
 export default async function Campanhas({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
   const periodo = lerPeriodo((await searchParams).periodo);
   const i = intervalo(periodo, hojeNaConta());
-  const [comMetricas, grupos, n, escrita] = await Promise.all([campanhasDoPeriodo(i), gruposDoPeriodo(i), nomes(), estadoEscrita()]);
+  const [comMetricas, grupos, n, escrita, ze] = await Promise.all([campanhasDoPeriodo(i), gruposDoPeriodo(i), nomes(), estadoEscrita(), zonasEHorarios()]);
 
   // As campanhas sem métricas no período também aparecem (a zeros), se não estiverem removidas.
   const vistas = new Set(comMetricas.map((c) => c.id));
@@ -162,7 +179,7 @@ export default async function Campanhas({ searchParams }: { searchParams: Promis
             </thead>
             <tbody>
               {todas.map((c) => (
-                <Linha key={c.id} c={c} grupos={gruposDe(c.id)} n={n} escrita={escrita.ligada} />
+                <Linha key={c.id} c={c} grupos={gruposDe(c.id)} n={n} escrita={escrita.ligada} ze={ze.get(c.id)} />
               ))}
             </tbody>
           </table>

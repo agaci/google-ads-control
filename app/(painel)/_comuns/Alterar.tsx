@@ -6,6 +6,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { NOME_PRESENCA, type Intervalo } from '@/lib/sync/criterios';
+import { CamposHorario, CamposZonas, linhasDoHorario, type Zona } from './CamposCampanha';
 
 type Linha = { campo: string; antes: string; depois: string };
 type Previsao = { id: string; titulo: string; linhas: Linha[]; avisos: string[]; confirmarTambem: string | null; teste: boolean };
@@ -17,7 +19,11 @@ export type Campos =
   | { tipo: 'palavra'; texto: string; grupos: Grupo[] }
   /** O CPC máximo de uma palavra: o dela (null: usa o do grupo) e o que conta agora. */
   | { tipo: 'cpc'; euros: number | null; efectivo: number }
-  | { tipo: 'correspondencia'; texto: string; actual: string };
+  | { tipo: 'correspondencia'; texto: string; actual: string }
+  /** Fase 4, campanhas: o horário de agora (vazio: sem horário), as zonas de agora, a quem mostra agora. */
+  | { tipo: 'horario'; intervalos: Intervalo[] }
+  | { tipo: 'zonas'; incluir: Zona[]; excluir: Zona[] }
+  | { tipo: 'presenca'; actual: string };
 
 /** Um grupo de anúncios para escolher; com a campanha, quando a lista junta grupos de várias. */
 type Grupo = { id: string; nome: string; campanha?: string };
@@ -52,6 +58,11 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
   const [texto, setTexto] = useState(campos.tipo === 'negativa' || campos.tipo === 'palavra' || campos.tipo === 'correspondencia' ? campos.texto : '');
   const [corresp, setCorresp] = useState(campos.tipo === 'correspondencia' ? (campos.actual === 'EXACT' ? 'PHRASE' : 'EXACT') : 'EXACT');
   const [cpc, setCpc] = useState(campos.tipo === 'cpc' && campos.euros != null ? String(campos.euros) : '');
+  const [sempre, setSempre] = useState(campos.tipo === 'horario' && campos.intervalos.length === 0);
+  const [dias, setDias] = useState(linhasDoHorario(campos.tipo === 'horario' ? campos.intervalos : []));
+  const [incluir, setIncluir] = useState<Zona[]>(campos.tipo === 'zonas' ? campos.incluir : []);
+  const [excluir, setExcluir] = useState<Zona[]>(campos.tipo === 'zonas' ? campos.excluir : []);
+  const [presenca, setPresenca] = useState(campos.tipo === 'presenca' ? (campos.actual === 'PRESENCE' ? 'PRESENCE_OR_INTEREST' : 'PRESENCE') : 'PRESENCE');
   const [nivel, setNivel] = useState('campanha');
   const grupos = campos.tipo === 'negativa' || campos.tipo === 'palavra' ? campos.grupos : [];
   const [grupo, setGrupo] = useState(grupos[0]?.id ?? '');
@@ -79,6 +90,10 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
     }
     if (campos.tipo === 'cpc') return { ...pedido, euros: cpc.trim() };
     if (campos.tipo === 'correspondencia') return { ...pedido, correspondencia: corresp };
+    if (campos.tipo === 'horario')
+      return sempre ? { ...pedido, sempre: true } : { ...pedido, sempre: false, intervalos: dias.filter((d) => d.ligado).map((d) => ({ dia: d.dia, de: d.de, ate: d.ate })) };
+    if (campos.tipo === 'zonas') return { ...pedido, incluir: incluir.map((z) => z.id), excluir: excluir.map((z) => z.id) };
+    if (campos.tipo === 'presenca') return { ...pedido, presenca };
     return pedido;
   }
 
@@ -177,6 +192,17 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
                     </label>
                   )}
                   {campos.tipo === 'correspondencia' && corresps}
+                  {campos.tipo === 'horario' && <CamposHorario sempre={sempre} setSempre={setSempre} linhas={dias} setLinhas={setDias} />}
+                  {campos.tipo === 'zonas' && <CamposZonas incluir={incluir} setIncluir={setIncluir} excluir={excluir} setExcluir={setExcluir} />}
+                  {campos.tipo === 'presenca' && (
+                    <label className="gc-campo">
+                      <span className="ds-label">Mostrar os anúncios a (agora: {NOME_PRESENCA[campos.actual] ?? (campos.actual || '—')})</span>
+                      <select className="ds-select" value={presenca} onChange={(e) => setPresenca(e.target.value)}>
+                        <option value="PRESENCE">{NOME_PRESENCA.PRESENCE}</option>
+                        <option value="PRESENCE_OR_INTEREST">{NOME_PRESENCA.PRESENCE_OR_INTEREST}</option>
+                      </select>
+                    </label>
+                  )}
                   {(campos.tipo === 'negativa' || campos.tipo === 'palavra') && (
                     <>
                       <label className="gc-campo">

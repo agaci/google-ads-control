@@ -8,6 +8,7 @@
 
 import { recurso, type ServicoEscrita } from '../gads/api';
 import type { Travoes } from './travoes';
+import { DIAS, NOME_DIA, NOME_PRESENCA, eSempre, nomeZona, textoDia, type Dia, type Intervalo } from '../sync/criterios';
 
 export { TRAVOES, type Travoes } from './travoes';
 
@@ -22,7 +23,15 @@ export type Pedido =
   // Fase 4: as palavras-chave. O CPC a null volta ao do grupo.
   | { accao: 'cpc'; id: string; euros: number | null }
   | { accao: 'correspondencia'; id: string; correspondencia: Correspondencia }
-  | { accao: 'remover'; tipo: 'palavra'; id: string };
+  | { accao: 'remover'; tipo: TipoRemover; id: string }
+  // Fase 4: as campanhas. O horário substitui o de agora; sempre = sem horário (a toda a hora). As zonas são a lista
+  // completa (as que se mostram e as excluídas): o plano faz a diferença.
+  | { accao: 'horario'; campanha: string; sempre: boolean; intervalos: Intervalo[] }
+  | { accao: 'zonas'; campanha: string; incluir: string[]; excluir: string[] }
+  | { accao: 'presenca'; campanha: string; presenca: Presenca };
+
+export type TipoRemover = 'palavra' | 'grupo' | 'campanha';
+export type Presenca = 'PRESENCE' | 'PRESENCE_OR_INTEREST';
 
 
 const ID = /^\d{1,20}$/;
@@ -91,14 +100,52 @@ export function lerPedido(v: unknown): Pedido | string {
       return { accao: 'correspondencia', id, correspondencia };
     }
     case 'remover': {
-      if (o.tipo !== 'palavra') return 'Tipo inválido.';
+      const tipo = o.tipo as TipoRemover;
+      if (!['palavra', 'grupo', 'campanha'].includes(tipo)) return 'Tipo inválido.';
       const id = String(o.id ?? '');
-      if (!ID_DUPLO.test(id)) return 'Identificador inválido.';
-      return { accao: 'remover', tipo: 'palavra', id };
+      if (!(tipo === 'palavra' ? ID_DUPLO : ID).test(id)) return 'Identificador inválido.';
+      return { accao: 'remover', tipo, id };
+    }
+    case 'horario': {
+      const campanha = String(o.campanha ?? '');
+      if (!ID.test(campanha)) return 'Campanha inválida.';
+      if (o.sempre === true) return { accao: 'horario', campanha, sempre: true, intervalos: [] };
+      if (!Array.isArray(o.intervalos) || o.intervalos.length > 42) return 'Horário inválido.';
+      const intervalos: Intervalo[] = [];
+      for (const x of o.intervalos as Record<string, unknown>[]) {
+        const dia = x?.dia as Dia;
+        const de = Number(x?.de);
+        const ate = Number(x?.ate);
+        if (!DIAS.includes(dia) || !Number.isInteger(de) || !Number.isInteger(ate) || de < 0 || ate > 24 || de >= ate) return 'Horário inválido: cada dia precisa de uma hora de início antes da de fim.';
+        if (intervalos.some((i) => i.dia === dia && de < i.ate && i.de < ate)) return 'Horário inválido: há intervalos que se sobrepõem em ' + NOME_DIA[dia] + '.';
+        intervalos.push({ dia, de, ate });
+      }
+      return { accao: 'horario', campanha, sempre: false, intervalos: ordenarIntervalos(intervalos) };
+    }
+    case 'zonas': {
+      const campanha = String(o.campanha ?? '');
+      if (!ID.test(campanha)) return 'Campanha inválida.';
+      const lista = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(String))] : null);
+      const incluir = lista(o.incluir);
+      const excluir = lista(o.excluir);
+      if (!incluir || !excluir || incluir.length > 500 || excluir.length > 500 || ![...incluir, ...excluir].every((g) => ID.test(g))) return 'Zonas inválidas.';
+      if (incluir.some((g) => excluir.includes(g))) return 'Uma zona não pode estar nas incluídas e nas excluídas.';
+      return { accao: 'zonas', campanha, incluir: incluir.sort(), excluir: excluir.sort() };
+    }
+    case 'presenca': {
+      const campanha = String(o.campanha ?? '');
+      if (!ID.test(campanha)) return 'Campanha inválida.';
+      if (o.presenca !== 'PRESENCE' && o.presenca !== 'PRESENCE_OR_INTEREST') return 'Opção inválida.';
+      return { accao: 'presenca', campanha, presenca: o.presenca };
     }
     default:
       return 'Alteração desconhecida.';
   }
+}
+
+/** Os intervalos por dia da semana e por hora (para comparar horários). */
+export function ordenarIntervalos(v: Intervalo[]): Intervalo[] {
+  return [...v].sort((a, b) => DIAS.indexOf(a.dia) - DIAS.indexOf(b.dia) || a.de - b.de);
 }
 
 // ---------- O que se lê da Google antes (e outra vez antes de aplicar, para ver se nada mudou entretanto) ----------
@@ -119,7 +166,10 @@ export type Vivo =
       licitacao: string;
       /** As outras palavras do grupo (só na correspondência, para não duplicar). */
       existentes: { texto: string; correspondencia: string; negativa: boolean }[];
-    };
+    }
+  | { accao: 'horario'; nome: string; intervalos: (Intervalo & { criterio: string; ajuste: number; minutos: boolean })[] }
+  | { accao: 'zonas'; nome: string; zonas: { criterio: string; geo: string; negativa: boolean }[] }
+  | { accao: 'presenca'; existe: boolean; nome: string; presenca: string };
 
 /** O que tem de estar igual entre a pré-visualização e o aplicar. */
 export function chaveDoVivo(v: Vivo): string {
@@ -145,9 +195,18 @@ export function gaqlDoVivo(p: Pedido): string {
         : `SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.negative FROM ad_group_criterion WHERE ad_group.id = ${p.grupo} AND ad_group_criterion.type = 'KEYWORD'`;
     case 'palavra':
       return `SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.negative FROM ad_group_criterion WHERE ad_group.id = ${p.grupo} AND ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.status != 'REMOVED'`;
+    case 'horario':
+      return `SELECT campaign.name, campaign_criterion.criterion_id, campaign_criterion.bid_modifier, campaign_criterion.ad_schedule.day_of_week, campaign_criterion.ad_schedule.start_hour, campaign_criterion.ad_schedule.start_minute, campaign_criterion.ad_schedule.end_hour, campaign_criterion.ad_schedule.end_minute FROM campaign_criterion WHERE campaign.id = ${p.campanha} AND campaign_criterion.type = 'AD_SCHEDULE'`;
+    case 'zonas':
+      return `SELECT campaign.name, campaign_criterion.criterion_id, campaign_criterion.negative, campaign_criterion.location.geo_target_constant FROM campaign_criterion WHERE campaign.id = ${p.campanha} AND campaign_criterion.type = 'LOCATION'`;
+    case 'presenca':
+      return `SELECT campaign.name, campaign.geo_target_type_setting.positive_geo_target_type FROM campaign WHERE campaign.id = ${p.campanha}`;
+    case 'remover':
+      if (p.tipo === 'campanha') return `SELECT campaign.name, campaign.status FROM campaign WHERE campaign.id = ${p.id}`;
+      if (p.tipo === 'grupo') return `SELECT ad_group.name, ad_group.status FROM ad_group WHERE ad_group.id = ${p.id}`;
+    // falls through: a palavra lê-se como no CPC.
     case 'cpc':
-    case 'correspondencia':
-    case 'remover': {
+    case 'correspondencia': {
       // O grupo inteiro (para a correspondência não duplicar); a palavra é a do critério.
       const [g] = p.id.split('~');
       return `SELECT ad_group_criterion.criterion_id, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.negative, ad_group_criterion.status, ad_group_criterion.cpc_bid_micros, ad_group_criterion.effective_cpc_bid_micros, campaign.bidding_strategy_type FROM ad_group_criterion WHERE ad_group.id = ${g} AND ad_group_criterion.type = 'KEYWORD'`;
@@ -156,7 +215,15 @@ export function gaqlDoVivo(p: Pedido): string {
 }
 
 type Linha = {
-  campaign?: { name?: string; status?: string; campaignBudget?: string; biddingStrategyType?: string };
+  campaign?: { name?: string; status?: string; campaignBudget?: string; biddingStrategyType?: string; geoTargetTypeSetting?: { positiveGeoTargetType?: string } };
+  campaignCriterion?: {
+    criterionId?: string;
+    negative?: boolean;
+    bidModifier?: number;
+    keyword?: { text?: string; matchType?: string };
+    location?: { geoTargetConstant?: string };
+    adSchedule?: { dayOfWeek?: string; startHour?: number; startMinute?: string; endHour?: number; endMinute?: string };
+  };
   campaignBudget?: { amountMicros?: string; explicitlyShared?: boolean; referenceCount?: string };
   adGroup?: { name?: string; status?: string };
   adGroupCriterion?: {
@@ -167,7 +234,6 @@ type Linha = {
     cpcBidMicros?: string;
     effectiveCpcBidMicros?: string;
   };
-  campaignCriterion?: { negative?: boolean; keyword?: { text?: string; matchType?: string } };
   adGroupAd?: { status?: string; ad?: { responsiveSearchAd?: { headlines?: { text?: string }[] } } };
 };
 
@@ -201,9 +267,45 @@ export function lerVivo(p: Pedido, linhas: Linha[]): Vivo {
           .filter((x): x is NonNullable<typeof x> => !!x?.keyword?.text)
           .map((x) => ({ texto: x.keyword!.text!.toLowerCase(), correspondencia: x.keyword!.matchType ?? '', negativa: x.negative === true })),
       };
+    case 'horario':
+      return {
+        accao: 'horario',
+        nome: l?.campaign?.name ?? '',
+        intervalos: ordenarIntervalos(
+          linhas
+            .filter((x) => x.campaignCriterion?.adSchedule && DIAS.includes(x.campaignCriterion.adSchedule.dayOfWeek as Dia))
+            .map((x) => {
+              const s = x.campaignCriterion!.adSchedule!;
+              return {
+                dia: s.dayOfWeek as Dia,
+                de: s.startHour ?? 0,
+                ate: s.endHour ?? 24,
+                criterio: String(x.campaignCriterion!.criterionId ?? ''),
+                ajuste: x.campaignCriterion!.bidModifier ?? 1,
+                minutos: s.startMinute !== 'ZERO' || s.endMinute !== 'ZERO',
+              };
+            }),
+        ) as (Intervalo & { criterio: string; ajuste: number; minutos: boolean })[],
+      };
+    case 'zonas':
+      return {
+        accao: 'zonas',
+        nome: l?.campaign?.name ?? '',
+        zonas: linhas
+          .map((x) => ({ criterio: String(x.campaignCriterion?.criterionId ?? ''), geo: (x.campaignCriterion?.location?.geoTargetConstant ?? '').split('/')[1] ?? '', negativa: x.campaignCriterion?.negative === true }))
+          .filter((z) => z.criterio && z.geo)
+          .sort((a, b) => a.geo.localeCompare(b.geo)),
+      };
+    case 'presenca':
+      return { accao: 'presenca', existe: !!l, nome: l?.campaign?.name ?? '', presenca: l?.campaign?.geoTargetTypeSetting?.positiveGeoTargetType ?? '' };
+    case 'remover':
+      if (p.tipo !== 'palavra') {
+        const doc = p.tipo === 'campanha' ? l?.campaign : l?.adGroup;
+        return { accao: 'remover', existe: !!doc, estado: doc?.status ?? '', texto: doc?.name ?? '', correspondencia: '', cpc: null, cpcEfectivo: 0, licitacao: '', existentes: [] };
+      }
+    // falls through
     case 'cpc':
-    case 'correspondencia':
-    case 'remover': {
+    case 'correspondencia': {
       const criterio = p.id.split('~')[1];
       const a = linhas.find((x) => x.adGroupCriterion?.criterionId === criterio);
       const c = a?.adGroupCriterion;
@@ -252,6 +354,8 @@ export type Contexto = {
   nomeGrupo?: string;
   /** Alertas críticos das conversões abertos: com eles, a licitação gasta às cegas. */
   alertasCriticos: string[];
+  /** Os nomes das zonas (da colecção geo), para o plano das zonas. */
+  nomesGeo?: Map<string, { nome: string; tipo: string }>;
 };
 
 const NOME_ESTADO: Record<string, string> = { ENABLED: 'Activa', PAUSED: 'Em pausa', REMOVED: 'Removida' };
@@ -336,6 +440,109 @@ export function planear(p: Pedido, v: Vivo, ctx: Contexto): Plano {
       ],
       servico: p.accao === 'negativa' && p.nivel === 'campanha' ? 'campaignCriteria' : 'adGroupCriteria',
       operacoes: [op],
+      avisos,
+      bloqueios,
+      confirmarTambem,
+    };
+  }
+
+  if (p.accao === 'remover' && p.tipo !== 'palavra' && v.accao === 'remover') {
+    const nome = NOME_TIPO[p.tipo].toLowerCase() + ' «' + (v.texto || p.id) + '»';
+    if (!v.existe) bloqueios.push('Não existe na conta.');
+    else if (v.estado === 'REMOVED') bloqueios.push('Já está removido.');
+    avisos.push(
+      (p.tipo === 'campanha' ? 'Remover a campanha pára os anúncios, os grupos e as palavras dela para sempre: não se activa de novo.' : 'Remover o grupo pára os anúncios e as palavras dele para sempre: não se activa de novo.') +
+        ' As métricas de antes ficam. Para só parar de gastar, pausar chega e desfaz-se com um clique.',
+    );
+    return {
+      titulo: 'Remover ' + nome,
+      linhas: [{ campo: 'Estado', antes: NOME_ESTADO[v.estado] ?? (v.estado || '—'), depois: 'Removida' }],
+      servico: SERVICO[p.tipo],
+      operacoes: [{ remove: recurso(COLECAO[p.tipo], p.id) }],
+      avisos,
+      bloqueios,
+      confirmarTambem: 'Confirmo que quero remover ' + nome + ', sabendo que não se desfaz.',
+    };
+  }
+
+  if (p.accao === 'horario' && v.accao === 'horario') {
+    const nome = v.nome || ctx.nomeCampanha || p.campanha;
+    const novo = p.sempre || eSempre(p.intervalos) ? [] : p.intervalos;
+    if (!p.sempre && !p.intervalos.length) bloqueios.push('Sem nenhum dia, a campanha não se mostra: para isso, pause-a.');
+    const chave = (i: Intervalo) => i.dia + ' ' + i.de + ' ' + i.ate;
+    const agora = v.intervalos.filter((i) => !i.minutos);
+    const ficam = new Set(novo.map(chave));
+    // Os de agora que não ficam saem (também os de minutos quebrados, que a app não sabe manter); os novos entram.
+    const tirar = v.intervalos.filter((i) => i.minutos || !ficam.has(chave(i)));
+    const existentes = new Set(agora.map(chave));
+    const juntar = novo.filter((i) => !existentes.has(chave(i)));
+    if (!tirar.length && !juntar.length && bloqueios.length === 0) bloqueios.push('O horário já é esse.');
+    const linhas = DIAS.map((d) => ({ campo: NOME_DIA[d], antes: textoDia(v.intervalos, d), depois: textoDia(novo, d) })).filter((l) => l.antes !== l.depois);
+    avisos.push('As horas são as do fuso da conta (Lisboa). Fora delas, a campanha não mostra anúncios.');
+    if (tirar.some((i) => Math.abs(i.ajuste - 1) > 0.001)) avisos.push('Há intervalos com um ajuste de licitação que se perde ao mudá-los.');
+    if (v.intervalos.some((i) => i.minutos)) avisos.push('O horário de agora tem minutos quebrados (ex.: 08:15): a app só usa horas certas e substitui-os.');
+    return {
+      titulo: 'Mudar o horário de «' + nome + '»',
+      linhas,
+      servico: 'campaignCriteria',
+      operacoes: [
+        ...tirar.map((i) => ({ remove: recurso('campaignCriteria', p.campanha + '~' + i.criterio) })),
+        ...juntar.map((i) => ({
+          create: { campaign: recurso('campaigns', p.campanha), adSchedule: { dayOfWeek: i.dia, startHour: i.de, startMinute: 'ZERO', endHour: i.ate, endMinute: 'ZERO' } },
+        })),
+      ],
+      avisos,
+      bloqueios,
+      confirmarTambem,
+    };
+  }
+
+  if (p.accao === 'zonas' && v.accao === 'zonas') {
+    const nome = v.nome || ctx.nomeCampanha || p.campanha;
+    const nomes = ctx.nomesGeo ?? new Map();
+    const z = (id: string) => nomeZona(id, nomes);
+    const lista = (ids: string[]) => (ids.length ? ids.map(z).join(', ') : '—');
+    if (!p.incluir.length) bloqueios.push('Sem nenhuma zona, a campanha mostra-se no mundo inteiro. Escolha pelo menos uma.');
+    const chave = (geo: string, negativa: boolean) => (negativa ? '-' : '+') + geo;
+    const novas = new Set([...p.incluir.map((g) => chave(g, false)), ...p.excluir.map((g) => chave(g, true))]);
+    const tirar = v.zonas.filter((x) => !novas.has(chave(x.geo, x.negativa)));
+    const existem = new Set(v.zonas.map((x) => chave(x.geo, x.negativa)));
+    const juntarIncluir = p.incluir.filter((g) => !existem.has(chave(g, false)));
+    const juntarExcluir = p.excluir.filter((g) => !existem.has(chave(g, true)));
+    if (!tirar.length && !juntarIncluir.length && !juntarExcluir.length && bloqueios.length === 0) bloqueios.push('As zonas já são essas.');
+    const antesIncl = v.zonas.filter((x) => !x.negativa).map((x) => x.geo);
+    const antesExcl = v.zonas.filter((x) => x.negativa).map((x) => x.geo);
+    const linhas = [
+      { campo: 'Mostra em', antes: lista(antesIncl), depois: lista(p.incluir) },
+      { campo: 'Exclui', antes: lista(antesExcl), depois: lista(p.excluir) },
+    ].filter((l) => l.antes !== l.depois);
+    if (p.incluir.length && !antesIncl.length) avisos.push('Até agora a campanha não tinha zonas (mostrava-se no mundo inteiro).');
+    return {
+      titulo: 'Mudar as zonas de «' + nome + '»',
+      linhas,
+      servico: 'campaignCriteria',
+      operacoes: [
+        ...tirar.map((x) => ({ remove: recurso('campaignCriteria', p.campanha + '~' + x.criterio) })),
+        ...juntarIncluir.map((g) => ({ create: { campaign: recurso('campaigns', p.campanha), location: { geoTargetConstant: 'geoTargetConstants/' + g } } })),
+        ...juntarExcluir.map((g) => ({ create: { campaign: recurso('campaigns', p.campanha), negative: true, location: { geoTargetConstant: 'geoTargetConstants/' + g } } })),
+      ],
+      avisos,
+      bloqueios,
+      confirmarTambem,
+    };
+  }
+
+  if (p.accao === 'presenca' && v.accao === 'presenca') {
+    const nome = v.nome || ctx.nomeCampanha || p.campanha;
+    if (!v.existe) bloqueios.push('A campanha não existe na conta.');
+    else if (v.presenca === p.presenca) bloqueios.push('Já é assim.');
+    if (p.presenca === 'PRESENCE_OR_INTEREST')
+      avisos.push('Assim também vê os anúncios quem está fora das zonas mas pesquisa sobre elas (ex.: de Espanha, por Lisboa). Num serviço local, costuma ser dinheiro perdido.');
+    return {
+      titulo: 'Mudar a quem «' + nome + '» mostra os anúncios',
+      linhas: [{ campo: 'Mostra a', antes: NOME_PRESENCA[v.presenca] ?? (v.presenca || '—'), depois: NOME_PRESENCA[p.presenca] }],
+      servico: 'campaigns',
+      operacoes: [{ update: { resourceName: recurso('campaigns', p.campanha), geoTargetTypeSetting: { positiveGeoTargetType: p.presenca } }, updateMask: 'geoTargetTypeSetting.positiveGeoTargetType' }],
       avisos,
       bloqueios,
       confirmarTambem,

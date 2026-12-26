@@ -68,7 +68,9 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
 - Os avisos (`lib/avisos/`): email pelo `MAIL_URL` (nodemailer 11) e Web Push sem biblioteca (copiado da yourbox-next),
   para quem estiver escolhido nas Definições. Sem `MAIL_URL`, os emails ficam só no registo. Com `AVISOS_ENVIO=desligado`,
   não sai nada.
-- A escrita (fase 2, `lib/escrita/`): `accoes.ts` (puro: os pedidos, o plano, os travões), `executar.ts` (prever com
+- As zonas e os horários das campanhas (fase 4): `lib/sync/criterios.ts` (puro; colecções `criteriosCampanha`, de hora
+  a hora, e `geo`, as zonas de Portugal, de mês a mês). Os nomes da Google vêm em inglês e sem acentos.
+- A escrita (fases 2 e 4, `lib/escrita/`): `accoes.ts` (puro: os pedidos, o plano, os travões), `executar.ts` (prever com
   validateOnly, aplicar, registo em `escritas`), `guarda.ts` (só conta de teste, salvo `PERMITIR_ESCRITA_REAL=sim`).
   `mutar()` nunca se chama sem `exigirEscrita()`. A conta de teste corre à parte: `npm run teste:dev` (porta 3401, BD
   `yb_gads_teste`, `.env.teste.local`, conta 505-885-2141) e `npm run teste:worker`; `npm run teste:preparar` cria lá as campanhas

@@ -8,7 +8,7 @@ import { deLisboa } from '../tempo';
 
 export const GAQL_CAMPANHAS = `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type,
   campaign.bidding_strategy_type, campaign.primary_status, campaign.primary_status_reasons, campaign.campaign_budget,
-  campaign_budget.amount_micros, campaign_budget.explicitly_shared
+  campaign_budget.amount_micros, campaign_budget.explicitly_shared, campaign.geo_target_type_setting.positive_geo_target_type
   FROM campaign`;
 
 export type DocCampanha = {
@@ -21,6 +21,8 @@ export type DocCampanha = {
   /** O orçamento (resource name) e se é partilhado com outras campanhas (mudá-lo muda-as a todas). */
   orcamento: string;
   orcamentoPartilhado: boolean;
+  /** A quem mostra, nas zonas: PRESENCE (quem lá está) ou PRESENCE_OR_INTEREST (também quem se interessa por elas). */
+  presenca: string;
   /** O estado que o Google Ads mostra (ELIGIBLE, LIMITED, NOT_ELIGIBLE…) e porquê. */
   estadoPrimario: string;
   motivos: string[];
@@ -37,6 +39,7 @@ type LinhaCampanha = {
     primaryStatus?: string;
     primaryStatusReasons?: string[];
     campaignBudget?: string;
+    geoTargetTypeSetting?: { positiveGeoTargetType?: string };
   };
   campaignBudget?: { amountMicros?: string; explicitlyShared?: boolean };
 };
@@ -52,6 +55,7 @@ export function paraCampanha(l: LinhaCampanha, agora: Date): DocCampanha {
     orcamentoDia: deMicros(l.campaignBudget?.amountMicros),
     orcamento: c.campaignBudget ?? '',
     orcamentoPartilhado: l.campaignBudget?.explicitlyShared === true,
+    presenca: c.geoTargetTypeSetting?.positiveGeoTargetType ?? '',
     estadoPrimario: c.primaryStatus ?? '',
     motivos: c.primaryStatusReasons ?? [],
     actualizado: agora,

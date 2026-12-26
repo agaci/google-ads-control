@@ -6,6 +6,7 @@ import { comPrazo, dbGads } from './db';
 import type { Intervalo } from './gads/campanhas';
 import type { DocCampanha } from './sync/consultas';
 import type { DocAlteracao, DocAnuncio, DocGrupo, DocPalavra, Numeros } from './sync/estrutura';
+import { nomeZona, type DocCriterio, type DocGeo, type Intervalo as IntervaloHorario } from './sync/criterios';
 
 const SOMAS = {
   impressoes: { $sum: '$impressoes' },
@@ -92,6 +93,29 @@ export async function palavrasExistentes(campanha?: string): Promise<DocPalavra[
     .collection<DocPalavra>('palavras')
     .find({ negativa: false, estado: { $ne: 'REMOVED' }, ...(campanha ? { campanha } : {}) }, comPrazo())
     .toArray();
+}
+
+// ---------- Zonas e horários das campanhas (fase 4) ----------
+
+export type ZonasEHorario = { horario: IntervaloHorario[]; incluir: { id: string; nome: string }[]; excluir: { id: string; nome: string }[] };
+
+/** O horário e as zonas de agora de cada campanha, com o nome de cada zona. */
+export async function zonasEHorarios(): Promise<Map<string, ZonasEHorario>> {
+  const db = await dbGads();
+  const [criterios, geo] = await Promise.all([
+    db.collection<DocCriterio>('criteriosCampanha').find({}, comPrazo()).toArray(),
+    db.collection<DocGeo>('geo').find({}, comPrazo({ projection: { nome: 1, tipo: 1 } })).toArray(),
+  ]);
+  const nomes = new Map(geo.map((g) => [g._id, { nome: g.nome, tipo: g.tipo }]));
+  const m = new Map<string, ZonasEHorario>();
+  for (const c of criterios) {
+    const e = m.get(c.campanha) ?? { horario: [], incluir: [], excluir: [] };
+    if (c.tipo === 'horario' && c.dia && c.de != null && c.ate != null) e.horario.push({ dia: c.dia, de: c.de, ate: c.ate });
+    if (c.tipo === 'zona' && c.geo) (c.negativa ? e.excluir : e.incluir).push({ id: c.geo, nome: nomeZona(c.geo, nomes) });
+    m.set(c.campanha, e);
+  }
+  for (const e of m.values()) for (const l of [e.incluir, e.excluir]) l.sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+  return m;
 }
 
 // ---------- Anúncios ----------

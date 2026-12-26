@@ -10,7 +10,8 @@
 
 import { comPrazo, dbGads, fechar } from '@/lib/db';
 import { aplicar, prever } from '@/lib/escrita/executar';
-import { estadoEscrita } from '@/lib/escrita/guarda';
+import { estadoEscrita, exigirEscrita } from '@/lib/escrita/guarda';
+import { mutar } from '@/lib/gads/api';
 import type { Pedido } from '@/lib/escrita/accoes';
 import type { DocCampanha } from '@/lib/sync/consultas';
 import type { DocAnuncio, DocGrupo, DocPalavra } from '@/lib/sync/estrutura';
@@ -97,6 +98,49 @@ async function principal() {
       ok++;
       log('ok    as removidas saíram da BD local');
     }
+  }
+
+  // As campanhas (fase 4): horário, zonas, a quem mostra.
+  const semana = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'].map((dia) => ({ dia: dia as 'MONDAY', de: 8, ate: 22 }));
+  await passo('horário', { accao: 'horario', campanha: urgente._id, sempre: false, intervalos: semana });
+  await passo('horário (mais o sábado)', { accao: 'horario', campanha: urgente._id, sempre: false, intervalos: [...semana, { dia: 'SATURDAY', de: 10, ate: 14 }] });
+  await passo('horário (desfazer: sempre)', { accao: 'horario', campanha: urgente._id, sempre: true, intervalos: [] });
+  // Lisboa e Porto, e Setúbal excluída; depois sem a excluída. Numa conta de teste a campanha fica com Lisboa e Porto
+  // (a app não deixa voltar a "sem zonas", que é o mundo inteiro).
+  await passo('zonas', { accao: 'zonas', campanha: urgente._id, incluir: ['20874', '20876'], excluir: ['20878'] });
+  await passo('zonas (sem a excluída)', { accao: 'zonas', campanha: urgente._id, incluir: ['20874', '20876'], excluir: [] });
+  await passo('a quem mostra', { accao: 'presenca', campanha: urgente._id, presenca: urgente.presenca === 'PRESENCE' ? 'PRESENCE_OR_INTEREST' : 'PRESENCE' });
+  await passo('a quem mostra (desfazer)', { accao: 'presenca', campanha: urgente._id, presenca: urgente.presenca === 'PRESENCE' ? 'PRESENCE' : 'PRESENCE_OR_INTEREST' });
+
+  // Remover um grupo e uma campanha: criam-se aqui só para isso (pela guarda, como tudo), e removem-se pela app.
+  try {
+    await exigirEscrita();
+    const g = await mutar('adGroups', [{ create: { name: carimbo + ' (grupo)', campaign: 'customers/' + e.conta + '/campaigns/' + empresas._id, status: 'PAUSED', type: 'SEARCH_STANDARD' } }], false);
+    const grupoId = (g.results?.[0]?.resourceName ?? '').split('/').pop() ?? '';
+    await passo('remover grupo', { accao: 'remover', tipo: 'grupo', id: grupoId });
+    const o = await mutar('campaignBudgets', [{ create: { name: carimbo + ' (orçamento)', amountMicros: '1000000', deliveryMethod: 'STANDARD', explicitlyShared: false } }], false);
+    const c = await mutar(
+      'campaigns',
+      [
+        {
+          create: {
+            name: carimbo + ' (campanha)',
+            status: 'PAUSED',
+            advertisingChannelType: 'SEARCH',
+            campaignBudget: o.results?.[0]?.resourceName,
+            manualCpc: {},
+            networkSettings: { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false, targetPartnerSearchNetwork: false },
+            containsEuPoliticalAdvertising: 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING',
+          },
+        },
+      ],
+      false,
+    );
+    const campanhaId = (c.results?.[0]?.resourceName ?? '').split('/').pop() ?? '';
+    await passo('remover campanha', { accao: 'remover', tipo: 'campanha', id: campanhaId });
+  } catch (x) {
+    falhas++;
+    log('FALHA a preparar o grupo e a campanha para remover: ' + (x instanceof Error ? x.message : x));
   }
 
   // O conflito: pré-visualiza, outra alteração muda a mesma coisa, e a primeira tem de ser recusada.

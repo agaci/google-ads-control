@@ -1085,6 +1085,42 @@ details > summary {
   color: var(--ds-danger);
 }
 
+/* ---- Fase 4: o horário e as zonas de uma campanha ---------------------------------------------------------------- */
+
+.gc-tabela-horario td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.gc-tabela-horario .ds-select {
+  min-width: 96px;
+}
+
+.gc-fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gc-ficha {
+  gap: 6px;
+}
+
+.gc-ficha-tirar {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.gc-ficha-tirar:hover {
+  color: var(--ds-danger);
+}
+
 .gc-accoes {
   display: flex;
   flex-wrap: wrap;

@@ -15,6 +15,7 @@ import { ErroGoogleAds, mutar, pesquisar } from '../gads/api';
 import { ajudaPara } from '../gads/diagnostico';
 import { GAQL_CAMPANHAS, paraCampanha, type DocCampanha } from '../sync/consultas';
 import { GAQL_ANUNCIOS, GAQL_GRUPOS, GAQL_PALAVRAS, paraAnuncio, paraGrupo, paraPalavra } from '../sync/estrutura';
+import { GAQL_CRITERIOS, paraCriterio, type DocCriterio, type DocGeo } from '../sync/criterios';
 import { lerConfig } from '../avisos/servidor';
 import { alertasAbertos } from '../vigia/vigiar';
 import { chaveDoVivo, gaqlDoVivo, lerVivo, planear, type LinhaPlano, type Pedido, type Plano } from './accoes';
@@ -60,16 +61,18 @@ async function lerAgora(p: Pedido) {
 
 async function contexto(p: Pedido) {
   const db = await dbGads();
-  const [config, alertas, campanha, grupo] = await Promise.all([
+  const [config, alertas, campanha, grupo, geo] = await Promise.all([
     lerConfig(),
     alertasAbertos(),
     'campanha' in p && p.campanha ? db.collection<DocCampanha>('campanhas').findOne({ _id: p.campanha }, comPrazo()) : null,
     'grupo' in p && p.grupo ? db.collection<{ _id: string; nome: string }>('grupos').findOne({ _id: p.grupo }, comPrazo()) : null,
+    p.accao === 'zonas' ? db.collection<DocGeo>('geo').find({}, comPrazo({ projection: { nome: 1, tipo: 1 } })).toArray() : null,
   ]);
   return {
     travoes: config.travoes,
     nomeCampanha: campanha?.nome,
     nomeGrupo: grupo?.nome,
+    ...(geo ? { nomesGeo: new Map(geo.map((g) => [g._id, { nome: g.nome, tipo: g.tipo }])) } : {}),
     alertasCriticos: alertas.filter((a) => a.nivel === 'critico' && !a.chave.startsWith('sync')).map((a) => a.titulo),
   };
 }
@@ -147,11 +150,16 @@ async function refrescarLocal(p: Pedido): Promise<void> {
   const guardar = async <T extends { _id: string }>(colecao: string, docs: T[]) => {
     for (const d of docs) await db.collection<T>(colecao).replaceOne({ _id: d._id } as never, d, { upsert: true });
   };
-  if (p.accao === 'orcamento' || (p.accao === 'estado' && p.tipo === 'campanha')) {
-    const id = p.accao === 'orcamento' ? p.campanha : p.id;
+  if (p.accao === 'orcamento' || p.accao === 'presenca' || ((p.accao === 'estado' || p.accao === 'remover') && p.tipo === 'campanha')) {
+    const id = p.accao === 'orcamento' || p.accao === 'presenca' ? p.campanha : p.id;
     await guardar('campanhas', (await pesquisar(GAQL_CAMPANHAS + ' WHERE campaign.id = ' + id)).map((l) => paraCampanha(l, agora)));
-  } else if (p.accao === 'estado' && p.tipo === 'grupo') {
+  } else if ((p.accao === 'estado' || p.accao === 'remover') && p.tipo === 'grupo') {
     await guardar('grupos', (await pesquisar(GAQL_GRUPOS + ' WHERE ad_group.id = ' + p.id)).map((l) => paraGrupo(l, agora)));
+  } else if (p.accao === 'horario' || p.accao === 'zonas') {
+    const docs = (await pesquisar(GAQL_CRITERIOS + ' AND campaign.id = ' + p.campanha)).map((l) => paraCriterio(l, agora)).filter((d): d is DocCriterio => !!d);
+    await guardar('criteriosCampanha', docs);
+    // Os critérios que saíram já não vêm: saem da BD, como na sincronização.
+    await db.collection('criteriosCampanha').deleteMany({ campanha: p.campanha, actualizado: { $lt: agora } });
   } else if (p.accao === 'estado' && p.tipo === 'anuncio') {
     const [g, a] = p.id.split('~');
     await guardar('anuncios', (await pesquisar(GAQL_ANUNCIOS + ' AND ad_group.id = ' + g + ' AND ad_group_ad.ad.id = ' + a)).map((l) => paraAnuncio(l, agora)));

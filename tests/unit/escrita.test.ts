@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { chaveDoVivo, lerPedido, lerVivo, planear, textoDePalavra, TRAVOES, type Contexto, type Pedido } from '@/lib/escrita/accoes';
 import { decidir } from '@/lib/escrita/guarda';
 import { configCompleta } from '@/lib/avisos/config';
+import { paraCriterio, resumoHorario } from '@/lib/sync/criterios';
 
 beforeAll(() => {
   process.env.GADS_CLIENTE_ID = '123-456-7890';
@@ -146,7 +147,7 @@ describe('as palavras-chave (fase 4)', () => {
     expect(lerPedido({ accao: 'correspondencia', id: '22~333', correspondencia: 'EXACT' })).toEqual({ accao: 'correspondencia', id: '22~333', correspondencia: 'EXACT' });
     expect(lerPedido({ accao: 'correspondencia', id: '22~333', correspondencia: 'X' })).toBe('Correspondência inválida.');
     expect(lerPedido({ accao: 'remover', tipo: 'palavra', id: '22~333' })).toEqual({ accao: 'remover', tipo: 'palavra', id: '22~333' });
-    expect(lerPedido({ accao: 'remover', tipo: 'campanha', id: '22' })).toBe('Tipo inválido.');
+    expect(lerPedido({ accao: 'remover', tipo: 'anuncio', id: '22~1' })).toBe('Tipo inválido.');
   });
 
   it('o CPC: micros, voltar ao do grupo, o máximo, a subida grande e a licitação automática', () => {
@@ -211,5 +212,127 @@ describe('as palavras-chave (fase 4)', () => {
     expect(chaveDoVivo(lerVivo(p, a))).toBe(chaveDoVivo(lerVivo(p, b)));
     const c = lerPedido({ accao: 'correspondencia', id: '22~333', correspondencia: 'EXACT' }) as Pedido;
     expect(chaveDoVivo(lerVivo(c, a))).not.toBe(chaveDoVivo(lerVivo(c, b)));
+  });
+});
+
+describe('as campanhas (fase 4): horário, zonas, a quem mostra, remover', () => {
+  // O horário de agora da URGENTE real: segunda a sexta, das 8 às 22.
+  const horarioAgora = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'].map((d, i) => ({
+    campaign: { name: 'Search - URGENTE' },
+    campaignCriterion: { criterionId: String(303288 + i * 10000), bidModifier: 1, adSchedule: { dayOfWeek: d, startHour: 8, startMinute: 'ZERO', endHour: 22, endMinute: 'ZERO' } },
+  }));
+
+  it('os pedidos do horário: sempre, intervalos certos, e recusa sobreposições e horas trocadas', () => {
+    expect(lerPedido({ accao: 'horario', campanha: '1', sempre: true })).toEqual({ accao: 'horario', campanha: '1', sempre: true, intervalos: [] });
+    expect(lerPedido({ accao: 'horario', campanha: '1', intervalos: [{ dia: 'TUESDAY', de: 9, ate: 18 }, { dia: 'MONDAY', de: 8, ate: 24 }] })).toEqual({
+      accao: 'horario',
+      campanha: '1',
+      sempre: false,
+      intervalos: [
+        { dia: 'MONDAY', de: 8, ate: 24 },
+        { dia: 'TUESDAY', de: 9, ate: 18 },
+      ],
+    });
+    expect(lerPedido({ accao: 'horario', campanha: '1', intervalos: [{ dia: 'MONDAY', de: 18, ate: 9 }] })).toContain('Horário inválido');
+    expect(lerPedido({ accao: 'horario', campanha: '1', intervalos: [{ dia: 'MONDAY', de: 8, ate: 12 }, { dia: 'MONDAY', de: 11, ate: 14 }] })).toContain('sobrepõem');
+    expect(lerPedido({ accao: 'horario', campanha: '1', intervalos: [{ dia: 'FUNDAY', de: 8, ate: 12 }] })).toContain('Horário inválido');
+  });
+
+  it('o horário: só tira e junta o que muda, e "sempre" tira tudo', () => {
+    const p = lerPedido({
+      accao: 'horario',
+      campanha: '20973045281',
+      intervalos: [...['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'].map((dia) => ({ dia, de: 8, ate: 22 })), { dia: 'SATURDAY', de: 10, ate: 14 }],
+    }) as Pedido;
+    const plano = planear(p, lerVivo(p, horarioAgora), ctx);
+    expect(plano.servico).toBe('campaignCriteria');
+    expect(plano.operacoes).toEqual([
+      { create: { campaign: 'customers/1234567890/campaigns/20973045281', adSchedule: { dayOfWeek: 'SATURDAY', startHour: 10, startMinute: 'ZERO', endHour: 14, endMinute: 'ZERO' } } },
+    ]);
+    expect(plano.linhas).toEqual([{ campo: 'Sábado', antes: 'desligado', depois: '10:00–14:00' }]);
+
+    const sempre = lerPedido({ accao: 'horario', campanha: '20973045281', sempre: true }) as Pedido;
+    const ps = planear(sempre, lerVivo(sempre, horarioAgora), ctx);
+    expect(ps.operacoes).toHaveLength(5);
+    expect(ps.operacoes[0]).toEqual({ remove: 'customers/1234567890/campaignCriteria/20973045281~303288' });
+    expect(ps.linhas[0]).toEqual({ campo: 'Segunda', antes: '08:00–22:00', depois: 'todo o dia' });
+
+    const igual = lerPedido({ accao: 'horario', campanha: '20973045281', intervalos: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'].map((dia) => ({ dia, de: 8, ate: 22 })) }) as Pedido;
+    expect(planear(igual, lerVivo(igual, horarioAgora), ctx).bloqueios).toEqual(['O horário já é esse.']);
+    const nenhum = lerPedido({ accao: 'horario', campanha: '1', intervalos: [] }) as Pedido;
+    expect(planear(nenhum, lerVivo(nenhum, horarioAgora), ctx).bloqueios[0]).toContain('pause-a');
+  });
+
+  it('as zonas: a diferença, as excluídas, e nunca sem nenhuma', () => {
+    const vivo = [
+      { campaign: { name: 'Search - URGENTE' }, campaignCriterion: { criterionId: '20874', negative: false, location: { geoTargetConstant: 'geoTargetConstants/20874' } } },
+      { campaign: { name: 'Search - URGENTE' }, campaignCriterion: { criterionId: '20876', negative: false, location: { geoTargetConstant: 'geoTargetConstants/20876' } } },
+    ];
+    const nomesGeo = new Map([
+      ['20874', { nome: 'Lisbon', tipo: 'Region' }],
+      ['20876', { nome: 'Porto District', tipo: 'Region' }],
+      ['20866', { nome: 'Braga', tipo: 'Region' }],
+      ['1011727', { nome: 'Sintra', tipo: 'City' }],
+    ]);
+    const p = lerPedido({ accao: 'zonas', campanha: '7', incluir: ['20874', '20866'], excluir: ['1011727'] }) as Pedido;
+    const plano = planear(p, lerVivo(p, vivo), { ...ctx, nomesGeo });
+    expect(plano.operacoes).toEqual([
+      { remove: 'customers/1234567890/campaignCriteria/7~20876' },
+      { create: { campaign: 'customers/1234567890/campaigns/7', location: { geoTargetConstant: 'geoTargetConstants/20866' } } },
+      { create: { campaign: 'customers/1234567890/campaigns/7', negative: true, location: { geoTargetConstant: 'geoTargetConstants/1011727' } } },
+    ]);
+    expect(plano.linhas[0]).toEqual({ campo: 'Mostra em', antes: 'Lisbon (distrito), Porto District (distrito)', depois: 'Braga (distrito), Lisbon (distrito)' });
+    expect(plano.linhas[1]).toEqual({ campo: 'Exclui', antes: '—', depois: 'Sintra (cidade)' });
+
+    const vazio = lerPedido({ accao: 'zonas', campanha: '7', incluir: [], excluir: [] }) as Pedido;
+    expect(planear(vazio, lerVivo(vazio, vivo), ctx).bloqueios[0]).toContain('mundo inteiro');
+    expect(lerPedido({ accao: 'zonas', campanha: '7', incluir: ['20874'], excluir: ['20874'] })).toContain('incluídas e nas excluídas');
+    expect(lerPedido({ accao: 'zonas', campanha: '7', incluir: ['x'], excluir: [] })).toBe('Zonas inválidas.');
+  });
+
+  it('a quem mostra: a máscara certa, e o aviso do interesse', () => {
+    const p = lerPedido({ accao: 'presenca', campanha: '7', presenca: 'PRESENCE_OR_INTEREST' }) as Pedido;
+    const plano = planear(p, lerVivo(p, [{ campaign: { name: 'X', geoTargetTypeSetting: { positiveGeoTargetType: 'PRESENCE' } } }]), ctx);
+    expect(plano.operacoes).toEqual([
+      { update: { resourceName: 'customers/1234567890/campaigns/7', geoTargetTypeSetting: { positiveGeoTargetType: 'PRESENCE_OR_INTEREST' } }, updateMask: 'geoTargetTypeSetting.positiveGeoTargetType' },
+    ]);
+    expect(plano.avisos[0]).toContain('dinheiro perdido');
+    const ja = lerPedido({ accao: 'presenca', campanha: '7', presenca: 'PRESENCE' }) as Pedido;
+    expect(planear(ja, lerVivo(ja, [{ campaign: { name: 'X', geoTargetTypeSetting: { positiveGeoTargetType: 'PRESENCE' } } }]), ctx).bloqueios).toEqual(['Já é assim.']);
+  });
+
+  it('remover uma campanha ou um grupo: o serviço certo e a segunda confirmação', () => {
+    const c = lerPedido({ accao: 'remover', tipo: 'campanha', id: '7' }) as Pedido;
+    const pc = planear(c, lerVivo(c, [{ campaign: { name: 'Dia do Pai', status: 'PAUSED' } }]), ctx);
+    expect(pc.servico).toBe('campaigns');
+    expect(pc.operacoes).toEqual([{ remove: 'customers/1234567890/campaigns/7' }]);
+    expect(pc.titulo).toBe('Remover campanha «Dia do Pai»');
+    expect(pc.confirmarTambem).toContain('não se desfaz');
+    const g = lerPedido({ accao: 'remover', tipo: 'grupo', id: '22' }) as Pedido;
+    const pg = planear(g, lerVivo(g, [{ adGroup: { name: 'Preços', status: 'ENABLED' } }]), ctx);
+    expect(pg.servico).toBe('adGroups');
+    expect(pg.operacoes).toEqual([{ remove: 'customers/1234567890/adGroups/22' }]);
+    expect(planear(g, lerVivo(g, [{ adGroup: { name: 'Preços', status: 'REMOVED' } }]), ctx).bloqueios).toEqual(['Já está removido.']);
+    expect(lerPedido({ accao: 'remover', tipo: 'campanha', id: '1~2' })).toBe('Identificador inválido.');
+  });
+
+  it('a sincronização dos critérios e o horário em curto', () => {
+    const agora = new Date('2026-12-26T12:00:00Z');
+    expect(paraCriterio({ campaign: { id: '7' }, campaignCriterion: { criterionId: '20874', type: 'LOCATION', negative: false, location: { geoTargetConstant: 'geoTargetConstants/20874' } } }, agora)).toMatchObject({
+      _id: '7~20874',
+      tipo: 'zona',
+      geo: '20874',
+      negativa: false,
+    });
+    expect(paraCriterio({ campaign: { id: '7' }, campaignCriterion: { criterionId: '303288', type: 'AD_SCHEDULE', adSchedule: { dayOfWeek: 'MONDAY', startHour: 8, startMinute: 'ZERO', endHour: 22, endMinute: 'ZERO' } } }, agora)).toMatchObject({
+      tipo: 'horario',
+      dia: 'MONDAY',
+      de: 8,
+      ate: 22,
+    });
+    const semana = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'].map((dia) => ({ dia: dia as 'MONDAY', de: 8, ate: 22 }));
+    expect(resumoHorario(semana)).toBe('Seg–Sex 08:00–22:00');
+    expect(resumoHorario([...semana, { dia: 'SATURDAY', de: 10, ate: 14 }])).toBe('Seg–Sex 08:00–22:00; Sáb 10:00–14:00');
+    expect(resumoHorario([])).toBe('sempre');
   });
 });

@@ -9,13 +9,27 @@ documento).
 
 | Onde | Alteração |
 |------|-----------|
-| Campanhas | Pausar ou activar uma campanha ou um grupo de anúncios; mudar o orçamento diário de uma campanha. |
+| Campanhas | Pausar ou activar uma campanha ou um grupo de anúncios; mudar o orçamento diário de uma campanha. Fase 4: o horário, as zonas (as que mostram e as excluídas), a quem mostra (quem está nas zonas, ou também quem se interessa por elas), remover uma campanha ou um grupo. |
 | Palavras-chave | Pausar ou activar; juntar uma palavra-chave a qualquer grupo; mudar o CPC máximo (só nas campanhas com licitação manual; vazio volta ao do grupo); mudar a correspondência; remover (fase 4, 26/12/2026). As que não têm métricas no período aparecem numa lista à parte, com os mesmos botões. |
 | Termos de pesquisa | A partir de um termo: juntar uma palavra negativa, na campanha inteira ou só num grupo, ou juntar uma palavra-chave a um grupo. Em ambos os casos escolhe-se a correspondência (exacta, frase ou ampla). |
 | Anúncios | Pausar ou activar um anúncio. |
 
 Fica de fora, de propósito: a estratégia de licitação e os alvos (CPA, ROAS), porque não se mexe na licitação sem
 conversões a entrar. Também ficam de fora criar campanhas e editar anúncios. Faz-se no site do Google Ads.
+
+**As campanhas (fase 4):**
+
+- **O horário** é um intervalo de horas certas por dia (no fuso da conta, Lisboa), ou "sempre". A app só tira e junta
+  os intervalos que mudam. Sem nenhum dia, recusa: para isso pausa-se a campanha. Os intervalos com minutos quebrados
+  (ex.: 08:15), que a app não sabe manter, são substituídos, e a janela avisa.
+- **As zonas** escolhem-se pelo nome da lista da Google (em inglês e sem acentos: Lisbon, Braganca District), que a
+  sincronização lê uma vez por mês para a colecção `geo` (`GET /api/geo`). A app faz a diferença com as de agora. Sem
+  nenhuma zona a campanha mostrava-se no mundo inteiro: a app recusa.
+- **A quem mostra:** "quem está nas zonas" ou "também quem se interessa por elas". Neste caso a janela avisa que, num
+  serviço local, costuma ser dinheiro perdido. As campanhas da Yourbox estão em "quem está nas zonas".
+- **Remover** uma campanha ou um grupo pede sempre a segunda confirmação.
+- O ecrã Campanhas mostra o horário e as zonas de cada uma, da colecção `criteriosCampanha` (sincronizada de hora a
+  hora, 1 operação).
 
 **As palavras-chave (fase 4):**
 
@@ -103,7 +117,8 @@ A app da conta real continua em http://localhost:3400, com a sua BD. As duas par
   0 falhas. Activar e pausar campanha, grupo, palavra e anúncio; orçamento; negativa; palavra nova; e o conflito (uma
   pré-visualização é recusada se a conta mudar entretanto). Gasta cerca de 60 operações. Com a fase 4 (26/12): 21 ok,
   0 falhas, com uma palavra nova (com um carimbo, para se poder repetir), o CPC, a correspondência, remover as duas, e
-  a prova de que as removidas saem da BD local. Cerca de 100 operações.
+  a prova de que as removidas saem da BD local. Cerca de 100 operações. Com as campanhas: 30 ok, 0 falhas (horário,
+  zonas, a quem mostra, e remover um grupo e uma campanha que o ensaio cria só para isso). Cerca de 140 operações.
 - A Google não deixa experimentar numa conta de teste as simulações de lances nem o envio de conversões: essas partes
   (fases 5 e 6) provam-se de outra maneira.
 

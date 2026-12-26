@@ -17,8 +17,9 @@ em função dos resultados e dos objectivos.
 
 ## Fase 4: as alterações à mão
 
-Feito a 26/12/2026: as palavras-chave (juntar, CPC, correspondência, remover), experimentadas na conta de teste
-(`npm run teste:ensaio`). Falta: campanhas (remover, horários, zonas) e anúncios novos com a IA.
+Feito a 26/12/2026, experimentado na conta de teste (`npm run teste:ensaio`): as palavras-chave (juntar, CPC,
+correspondência, remover) e as campanhas (horário, zonas, a quem mostra, remover campanhas e grupos). Falta: os
+anúncios novos com a IA.
 
 Tudo com pré-visualização (`validateOnly`), confirmação com o antes e o depois, e registo, como na fase 2.
 
