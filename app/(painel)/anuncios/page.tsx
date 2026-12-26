@@ -1,6 +1,6 @@
 // Anúncios: os anúncios adaptáveis de pesquisa de cada grupo, com a aprovação, a força, as métricas do período e,
-// para cada título e descrição, o desempenho que a Google lhe dá. Editar e criar anúncios fica para a fase 2. Lê da
-// nossa BD: não gasta quota.
+// para cada título e descrição, o desempenho que a Google lhe dá. Com a escrita ligada: pausar, activar, e um anúncio
+// novo a partir de um que já existe (fase 4; os textos não se editam no próprio anúncio). Lê da nossa BD: não gasta quota.
 
 import Alterar from '../_comuns/Alterar';
 import { AvisoEscrita } from '../_comuns/AvisoEscrita';
@@ -109,6 +109,20 @@ function Anuncio({ l, n, escrita }: { l: LinhaAnuncio; n: Awaited<ReturnType<typ
           ) : (
             <Alterar rotulo="Activar o anúncio" pedido={{ accao: 'estado', tipo: 'anuncio', id: a._id, estado: 'ENABLED' }} />
           )}
+          {a.tipo === 'RESPONSIVE_SEARCH_AD' && (
+            <Alterar
+              rotulo="Novo anúncio a partir deste"
+              pedido={{ accao: 'anuncio', grupo: a.grupo, campanha: a.campanha }}
+              campos={{
+                tipo: 'anuncio',
+                titulos: a.titulos.map((t) => t.texto),
+                descricoes: a.descricoes.map((t) => t.texto),
+                url: a.urls[0] ?? '',
+                caminho1: a.caminho.split('/')[0] ?? '',
+                caminho2: a.caminho.split('/')[1] ?? '',
+              }}
+            />
+          )}
         </div>
       )}
       {(a.titulos.length > 0 || a.descricoes.length > 0) && (
@@ -166,7 +180,8 @@ export default async function Anuncios({ searchParams }: { searchParams: Promise
 
       <p className="ds-note">
         O desempenho de cada título e descrição é a nota que a Google lhe dá ao fim de umas semanas (Melhor, Bom, Fraco). Um título Fraco
-        é candidato a trocar. Editar e criar anúncios fica para a fase 2; por agora, no site do Google Ads.
+        é candidato a trocar: em &quot;Novo anúncio a partir deste&quot;, troque os fracos e, depois de o novo estar aprovado, pause o antigo. O piloto
+        também propõe anúncios novos (página Piloto), sempre para aprovar.
       </p>
     </>
   );

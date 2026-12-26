@@ -124,11 +124,18 @@ export function lerOrigem(v: unknown): Origem | null {
   return { relatorio: o.relatorio, indice: o.indice as number };
 }
 
+/** Se o pedido aprovado é o da proposta. Num anúncio, a pessoa pode ter editado os textos: basta ser o mesmo grupo. */
+export function mesmoPedido(proposta: Pedido | null, p: Pedido): boolean {
+  if (!proposta) return false;
+  if (proposta.accao === 'anuncio' && p.accao === 'anuncio') return proposta.grupo === p.grupo && proposta.campanha === p.campanha;
+  return JSON.stringify(proposta) === JSON.stringify(p);
+}
+
 /** A proposta de onde vem uma alteração aprovada por uma pessoa, se ainda estiver por tratar e for o mesmo pedido. */
 export async function propostaPorTratar(o: Origem, p: Pedido): Promise<PropostaRelatorio | null> {
   const r = await (await colRel()).findOne({ _id: new ObjectId(o.relatorio) }, comPrazo({ projection: { propostas: 1 } }));
   const x = r?.propostas[o.indice];
-  if (!x || !['por aprovar', 'sombra'].includes(x.estado) || JSON.stringify(x.pedido) !== JSON.stringify(p)) return null;
+  if (!x || !['por aprovar', 'sombra'].includes(x.estado) || !mesmoPedido(x.pedido, p)) return null;
   return x;
 }
 

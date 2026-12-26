@@ -3,7 +3,8 @@
 // Google (ler o estado de agora, pré-visualizar, aplicar) está em executar.ts.
 //
 // Fica de fora, de propósito: a estratégia e os alvos de licitação (CLAUDE.md: não mexer na licitação nem no CPA alvo
-// sem conversões a entrar), criar campanhas e editar anúncios. O CPC de cada palavra só se muda com licitação manual
+// sem conversões a entrar), criar campanhas e editar os textos de um anúncio que já existe (cria-se um novo e pausa-se o
+// antigo). O CPC de cada palavra só se muda com licitação manual
 // (com a automática, a Google ignora-o).
 
 import { recurso, type ServicoEscrita } from '../gads/api';
@@ -28,7 +29,9 @@ export type Pedido =
   // completa (as que se mostram e as excluídas): o plano faz a diferença.
   | { accao: 'horario'; campanha: string; sempre: boolean; intervalos: Intervalo[] }
   | { accao: 'zonas'; campanha: string; incluir: string[]; excluir: string[] }
-  | { accao: 'presenca'; campanha: string; presenca: Presenca };
+  | { accao: 'presenca'; campanha: string; presenca: Presenca }
+  // Fase 4: um anúncio adaptável de pesquisa novo (activo; a Google revê-o antes de aparecer). Os caminhos podem ir vazios.
+  | { accao: 'anuncio'; grupo: string; campanha: string; titulos: string[]; descricoes: string[]; url: string; caminho1: string; caminho2: string };
 
 export type TipoRemover = 'palavra' | 'grupo' | 'campanha';
 export type Presenca = 'PRESENCE' | 'PRESENCE_OR_INTEREST';
@@ -44,6 +47,28 @@ export function textoDePalavra(v: unknown): string | null {
   const t = v.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
   if (!t || t.length > 80 || t.split(' ').length > 10 || /[!@%^()={};~`<>?\\|]/.test(t)) return null;
   return t;
+}
+
+/** Os limites da Google para um anúncio adaptável de pesquisa. */
+export const LIMITES_ANUNCIO = { titulos: [3, 15], descricoes: [2, 4], titulo: 30, descricao: 90, caminho: 15 } as const;
+
+const EMOJI = /\p{Extended_Pictographic}/u;
+
+/** Os textos de um anúncio: aparados, sem repetidos (sem contar maiúsculas), dentro dos limites. Devolve o motivo, se não. */
+function lerTextos(v: unknown, [min, max]: readonly [number, number], tamanho: number, nome: string, semExclamacao: boolean): string[] | string {
+  if (!Array.isArray(v)) return 'Faltam os ' + nome + '.';
+  const xs = v.map((x) => (typeof x === 'string' ? x.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '')).filter(Boolean);
+  if (xs.length < min || xs.length > max) return 'São precisos ' + min + ' a ' + max + ' ' + nome + ' (há ' + xs.length + ').';
+  const longo = xs.find((x) => [...x].length > tamanho);
+  if (longo) return 'Passa dos ' + tamanho + ' caracteres: «' + longo + '» (' + [...longo].length + ').';
+  if (xs.some((x) => EMOJI.test(x))) return 'Os anúncios não aceitam emojis.';
+  if (semExclamacao && xs.some((x) => x.includes('!'))) return 'A Google não aceita pontos de exclamação nos títulos.';
+  const vistos = new Set<string>();
+  for (const x of xs) {
+    if (vistos.has(x.toLowerCase())) return 'Há ' + nome + ' repetidos: «' + x + '».';
+    vistos.add(x.toLowerCase());
+  }
+  return xs;
 }
 
 /** O pedido do browser, validado. Devolve o pedido ou o motivo da recusa (em texto para o ecrã). */
@@ -138,6 +163,31 @@ export function lerPedido(v: unknown): Pedido | string {
       if (o.presenca !== 'PRESENCE' && o.presenca !== 'PRESENCE_OR_INTEREST') return 'Opção inválida.';
       return { accao: 'presenca', campanha, presenca: o.presenca };
     }
+    case 'anuncio': {
+      const grupo = String(o.grupo ?? '');
+      const campanha = String(o.campanha ?? '');
+      if (!ID.test(grupo) || !ID.test(campanha)) return 'Grupo de anúncios inválido.';
+      const titulos = lerTextos(o.titulos, LIMITES_ANUNCIO.titulos, LIMITES_ANUNCIO.titulo, 'títulos', true);
+      if (typeof titulos === 'string') return titulos;
+      const descricoes = lerTextos(o.descricoes, LIMITES_ANUNCIO.descricoes, LIMITES_ANUNCIO.descricao, 'descrições', false);
+      if (typeof descricoes === 'string') return descricoes;
+      const url = String(o.url ?? '').trim();
+      let u: URL | null = null;
+      try {
+        u = new URL(url);
+      } catch {
+        u = null;
+      }
+      if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || url.length > 2048) return 'O endereço final tem de ser um URL completo (https://…).';
+      const caminho = (v: unknown) => String(v ?? '').trim().replace(/^\/+|\/+$/g, '');
+      const caminho1 = caminho(o.caminho1);
+      const caminho2 = caminho(o.caminho2);
+      for (const c of [caminho1, caminho2]) {
+        if ([...c].length > LIMITES_ANUNCIO.caminho || /[\s/]/.test(c) || EMOJI.test(c)) return 'Cada caminho do endereço tem até 15 caracteres, sem espaços nem barras.';
+      }
+      if (caminho2 && !caminho1) return 'O segundo caminho precisa do primeiro.';
+      return { accao: 'anuncio', grupo, campanha, titulos, descricoes, url: u.href, caminho1, caminho2 };
+    }
     default:
       return 'Alteração desconhecida.';
   }
@@ -169,7 +219,8 @@ export type Vivo =
     }
   | { accao: 'horario'; nome: string; intervalos: (Intervalo & { criterio: string; ajuste: number; minutos: boolean })[] }
   | { accao: 'zonas'; nome: string; zonas: { criterio: string; geo: string; negativa: boolean }[] }
-  | { accao: 'presenca'; existe: boolean; nome: string; presenca: string };
+  | { accao: 'presenca'; existe: boolean; nome: string; presenca: string }
+  | { accao: 'anuncio'; nome: string; estadoGrupo: string; anuncios: { id: string; estado: string; tipo: string; urls: string[]; titulos: string[] }[] };
 
 /** O que tem de estar igual entre a pré-visualização e o aplicar. */
 export function chaveDoVivo(v: Vivo): string {
@@ -201,6 +252,8 @@ export function gaqlDoVivo(p: Pedido): string {
       return `SELECT campaign.name, campaign_criterion.criterion_id, campaign_criterion.negative, campaign_criterion.location.geo_target_constant FROM campaign_criterion WHERE campaign.id = ${p.campanha} AND campaign_criterion.type = 'LOCATION'`;
     case 'presenca':
       return `SELECT campaign.name, campaign.geo_target_type_setting.positive_geo_target_type FROM campaign WHERE campaign.id = ${p.campanha}`;
+    case 'anuncio':
+      return `SELECT ad_group.name, ad_group.status, ad_group_ad.ad.id, ad_group_ad.status, ad_group_ad.ad.type, ad_group_ad.ad.final_urls, ad_group_ad.ad.responsive_search_ad.headlines FROM ad_group_ad WHERE ad_group.id = ${p.grupo} AND ad_group_ad.status != 'REMOVED'`;
     case 'remover':
       if (p.tipo === 'campanha') return `SELECT campaign.name, campaign.status FROM campaign WHERE campaign.id = ${p.id}`;
       if (p.tipo === 'grupo') return `SELECT ad_group.name, ad_group.status FROM ad_group WHERE ad_group.id = ${p.id}`;
@@ -234,7 +287,7 @@ type Linha = {
     cpcBidMicros?: string;
     effectiveCpcBidMicros?: string;
   };
-  adGroupAd?: { status?: string; ad?: { responsiveSearchAd?: { headlines?: { text?: string }[] } } };
+  adGroupAd?: { status?: string; ad?: { id?: string; type?: string; finalUrls?: string[]; responsiveSearchAd?: { headlines?: { text?: string }[] } } };
 };
 
 /** As linhas da consulta para o Vivo. */
@@ -298,6 +351,22 @@ export function lerVivo(p: Pedido, linhas: Linha[]): Vivo {
       };
     case 'presenca':
       return { accao: 'presenca', existe: !!l, nome: l?.campaign?.name ?? '', presenca: l?.campaign?.geoTargetTypeSetting?.positiveGeoTargetType ?? '' };
+    case 'anuncio':
+      return {
+        accao: 'anuncio',
+        nome: l?.adGroup?.name ?? '',
+        estadoGrupo: l?.adGroup?.status ?? '',
+        anuncios: linhas
+          .filter((x) => x.adGroupAd?.ad?.id)
+          .map((x) => ({
+            id: String(x.adGroupAd!.ad!.id),
+            estado: x.adGroupAd!.status ?? '',
+            tipo: x.adGroupAd!.ad!.type ?? '',
+            urls: x.adGroupAd!.ad!.finalUrls ?? [],
+            titulos: (x.adGroupAd!.ad!.responsiveSearchAd?.headlines ?? []).map((h) => h.text ?? ''),
+          }))
+          .sort((a, b) => a.id.localeCompare(b.id)),
+      };
     case 'remover':
       if (p.tipo !== 'palavra') {
         const doc = p.tipo === 'campanha' ? l?.campaign : l?.adGroup;
@@ -619,6 +688,57 @@ export function planear(p: Pedido, v: Vivo, ctx: Contexto): Plano {
       avisos,
       bloqueios,
       confirmarTambem: 'Confirmo que quero remover ' + palavra + ', sabendo que não se desfaz.',
+    };
+  }
+
+  if (p.accao === 'anuncio' && v.accao === 'anuncio') {
+    const nome = v.nome || ctx.nomeGrupo || p.grupo;
+    const activos = v.anuncios.filter((a) => a.estado === 'ENABLED' && a.tipo === 'RESPONSIVE_SEARCH_AD');
+    // A Google aceita no máximo 3 anúncios adaptáveis de pesquisa activos por grupo.
+    if (activos.length >= 3) bloqueios.push('O grupo já tem ' + activos.length + ' anúncios adaptáveis activos (o máximo da Google é 3): pause um primeiro.');
+    if (v.estadoGrupo === 'REMOVED') bloqueios.push('O grupo de anúncios está removido.');
+    const chave = (xs: string[]) => xs.map((x) => x.toLowerCase()).sort().join('|');
+    if (v.anuncios.some((a) => chave(a.titulos) === chave(p.titulos))) bloqueios.push('Já há um anúncio neste grupo com estes mesmos títulos.');
+    if (v.estadoGrupo === 'PAUSED') avisos.push('O grupo está em pausa: o anúncio só aparece quando o grupo (e a campanha) estiverem activos.');
+    const dominio = (u: string) => {
+      try {
+        return new URL(u).hostname.replace(/^www\./, '');
+      } catch {
+        return u;
+      }
+    };
+    const dominios = new Set(v.anuncios.flatMap((a) => a.urls.map(dominio)));
+    if (dominios.size && !dominios.has(dominio(p.url))) avisos.push('O endereço (' + dominio(p.url) + ') não é o dos outros anúncios do grupo (' + [...dominios].join(', ') + ').');
+    if (p.titulos.length < 8) avisos.push('Com menos de 8 títulos a Google costuma dar uma força fraca ao anúncio: as combinações são poucas.');
+    avisos.push('A Google revê o anúncio antes de o mostrar (normalmente em menos de um dia). Fica activo; para trocar o antigo, pause-o depois de ver o novo aprovado.');
+    return {
+      titulo: 'Novo anúncio no grupo «' + nome + '»',
+      linhas: [
+        { campo: 'Títulos (' + p.titulos.length + ')', antes: '—', depois: p.titulos.join(' | ') },
+        { campo: 'Descrições (' + p.descricoes.length + ')', antes: '—', depois: p.descricoes.join(' | ') },
+        { campo: 'Endereço', antes: '—', depois: p.url + (p.caminho1 ? ' (mostra ' + dominio(p.url) + '/' + [p.caminho1, p.caminho2].filter(Boolean).join('/') + ')' : '') },
+      ],
+      servico: 'adGroupAds',
+      operacoes: [
+        {
+          create: {
+            adGroup: recurso('adGroups', p.grupo),
+            status: 'ENABLED',
+            ad: {
+              finalUrls: [p.url],
+              responsiveSearchAd: {
+                headlines: p.titulos.map((text) => ({ text })),
+                descriptions: p.descricoes.map((text) => ({ text })),
+                ...(p.caminho1 ? { path1: p.caminho1 } : {}),
+                ...(p.caminho2 ? { path2: p.caminho2 } : {}),
+              },
+            },
+          },
+        },
+      ],
+      avisos,
+      bloqueios,
+      confirmarTambem,
     };
   }
 

@@ -32,8 +32,9 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   na `yb_gads`, no mesmo Mongo (fora da weby: não vai para o espelho).
 - **Nunca ligar à BD de produção em desenvolvimento.** Usa-se o Mongo 4.4 local da yourbox-next (porta 27018), e a app
   recusa outro host sem `PERMITIR_BD_REMOTA=sim`.
-- **A conta Google Ads é real, mesmo em desenvolvimento.** Ler à vontade, dentro da quota. Escrever (fase 2) só numa
-  conta de teste, e sempre com pré-visualização (`validateOnly`), confirmação com o antes e o depois, e registo.
+- **A conta Google Ads é real, mesmo em desenvolvimento.** Ler à vontade, dentro da quota. Desde 26/12/2026 a escrita
+  está ligada na conta real, no servidor (`PERMITIR_ESCRITA_REAL=sim`). Em desenvolvimento escreve-se só na conta de
+  teste. Sempre com pré-visualização (`validateOnly`), confirmação com o antes e o depois, e registo.
 - **Nada escreve sozinho, salvo o piloto no modo sozinho** (`docs/piloto.md`): os alertas, as regras e a IA informam e
   propõem; as pessoas decidem. O piloto só aplica sozinho depois de 14 dias em sombra ou aprovação, só o que as regras
   dele deixam (`lib/piloto/regras.ts`), dentro dos limites das Definições e pelo mesmo caminho da escrita à mão.
@@ -55,7 +56,9 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
 - Next.js 16.4, React 19.3, TypeScript, driver `mongodb` 7.10 directo. Node 22 (`C:\Program Files\nodejs`; no Git Bash
   desta máquina pode ser preciso `export PATH="/c/Program Files/nodejs:$PATH"`).
 - `npm run dev` → http://localhost:3400. Configuração em `.env.local` (copiar de `.env.example`). `npm test`,
-  `npm run typecheck`.
+  `npm run typecheck`. Se o `npm test` falhar em todos os ficheiros com "Cannot read properties of undefined (reading
+  'config')" (acontece depois de mudar código), correr primeiro um ficheiro só (`npx vitest run tests/unit/escrita.test.ts`)
+  e depois a suite toda.
 - O `npm install` do zero falhou com "Cannot read properties of null (reading 'edgesOut')" (erro do npm 10). O
   `package-lock.json` partiu do da yourbox-next; ao juntar dependências, `npm install <pacote>`.
 - Estilo: os tokens e as classes `.ds-*` do YourBox Design System, copiados para `app/globals.css` (sem o CSS do

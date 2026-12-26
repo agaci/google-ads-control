@@ -54,7 +54,7 @@ export type Situacao = {
 };
 
 /** O que o piloto pode propor. Fica de fora: remover campanhas e grupos (só à mão) e mostrar a quem se interessa. */
-const PODE_PROPOR = new Set(['estado', 'orcamento', 'negativa', 'palavra', 'cpc', 'correspondencia', 'remover', 'horario', 'zonas', 'presenca']);
+const PODE_PROPOR = new Set(['estado', 'orcamento', 'negativa', 'palavra', 'cpc', 'correspondencia', 'remover', 'horario', 'zonas', 'presenca', 'anuncio']);
 
 /** Tira os campos a null (a IA manda todos; o lerPedido espera só os da alteração). */
 export function semNulos(o: Record<string, unknown>): Record<string, unknown> {
@@ -98,6 +98,8 @@ function alvo(p: Pedido): string {
     case 'negativa':
     case 'palavra':
       return p.accao + ':' + (p.accao === 'palavra' ? p.grupo : (p.grupo ?? p.campanha)) + ':' + p.texto;
+    case 'anuncio':
+      return 'anuncio:' + p.grupo;
   }
 }
 
@@ -122,7 +124,8 @@ function existe(p: Pedido, s: Situacao): string | null {
     case 'presenca':
       return semCampanha(p.campanha);
     case 'negativa':
-    case 'palavra': {
+    case 'palavra':
+    case 'anuncio': {
       const c = semCampanha(p.campanha);
       if (c) return c;
       const g = p.grupo ? s.grupos.get(p.grupo) : null;
@@ -150,6 +153,8 @@ function precisaDePessoa(p: Pedido, s: Situacao, c: ConfigPiloto): string | null
       if (p.euros == null) return 'Voltar ao CPC do grupo pede aprovação.';
       return pct(antes, p.euros) > c.maxMudancaPct ? 'Muda o CPC mais de ' + c.maxMudancaPct + ' % num dia: pede aprovação.' : null;
     }
+    case 'anuncio':
+      return 'Um anúncio novo pede sempre aprovação.';
     default:
       return 'Esta alteração (' + p.accao + ') pede sempre aprovação.';
   }
@@ -233,7 +238,7 @@ export function descrever(p: Pedido | null, bruto: Record<string, unknown>, s: S
       return 'CPC máximo de ' + pal(p.id) + ': ' + (antes ? eur(antes) + ' → ' : '') + (p.euros == null ? 'o do grupo' : eur(p.euros));
     }
     case 'correspondencia':
-      return 'Mudar ' + pal(p.id) + ' para ' + (p.correspondencia === 'EXACT' ? 'exacta' : p.correspondencia === 'PHRASE' ? 'frase' : 'ampla');
+      return 'Mudar a palavra-chave ' + pal(p.id) + ' para ' + (p.correspondencia === 'EXACT' ? 'exacta' : p.correspondencia === 'PHRASE' ? 'frase' : 'ampla');
     case 'remover':
       return 'Remover ' + (p.tipo === 'palavra' ? 'a palavra-chave ' + pal(p.id) : p.tipo === 'grupo' ? 'o grupo ' + grupo(p.id) : 'a campanha ' + camp(p.id));
     case 'horario':
@@ -242,6 +247,8 @@ export function descrever(p: Pedido | null, bruto: Record<string, unknown>, s: S
       return 'Zonas de ' + camp(p.campanha) + ': ' + p.incluir.length + ' incluídas' + (p.excluir.length ? ', ' + p.excluir.length + ' excluídas' : '');
     case 'presenca':
       return 'A quem mostra ' + camp(p.campanha) + ': ' + (p.presenca === 'PRESENCE' ? 'só quem está nas zonas' : 'também quem se interessa');
+    case 'anuncio':
+      return 'Novo anúncio no grupo ' + grupo(p.grupo) + ' (' + camp(p.campanha) + '): ' + p.titulos.slice(0, 3).join(' | ') + (p.titulos.length > 3 ? ' …' : '');
   }
 }
 

@@ -70,6 +70,29 @@ async function principal() {
   const carimbo = 'ensaio ' + Date.now().toString(36).replace(/\d/g, '').slice(-5);
   await passo('negativa', { accao: 'negativa', texto: carimbo + ' gratis', correspondencia: 'PHRASE', nivel: 'campanha', campanha: urgente._id });
 
+  // Um anúncio novo (fase 4), no grupo do anúncio de ensaio, com o carimbo num título. Fica pausado no fim (a app não
+  // remove anúncios), para o grupo não chegar aos 3 activos.
+  const titulos = [carimbo, 'Entregas urgentes hoje', 'Estafetas em todo o país', 'Peça já o seu orçamento', 'Recolha no mesmo dia', 'Preço fechado', 'Transporte de encomendas', 'Envio rápido e seguro'];
+  await passo('anúncio novo', {
+    accao: 'anuncio',
+    grupo: precos._id,
+    campanha: empresas._id,
+    titulos,
+    descricoes: ['Recolha e entrega no mesmo dia, com preço fechado antes de confirmar.', 'Estafetas e carrinhas para empresas e particulares.'],
+    url: anuncio.urls[0] || 'https://www.yourbox.pt/',
+    caminho1: 'ensaio',
+    caminho2: '',
+  });
+  const novo = await db.collection<DocAnuncio>('anuncios').findOne({ grupo: precos._id, 'titulos.texto': carimbo }, comPrazo());
+  if (!novo) {
+    falhas++;
+    log('FALHA o anúncio novo não ficou na BD local');
+  } else {
+    ok++;
+    log('ok    o anúncio novo está na BD local (' + novo._id + ', ' + novo.titulos.length + ' títulos, estado ' + novo.estado + ')');
+    await passo('anúncio novo (pausar)', { accao: 'estado', tipo: 'anuncio', id: novo._id, estado: 'PAUSED' });
+  }
+
   // As palavras-chave (fase 4): criar, CPC, correspondência, remover.
   await passo('palavra nova', { accao: 'palavra', texto: carimbo, correspondencia: 'EXACT', grupo: envio._id, campanha: urgente._id });
   const achar = (m: string) => db.collection<DocPalavra>('palavras').findOne({ grupo: envio._id, texto: carimbo, correspondencia: m, estado: { $ne: 'REMOVED' } }, comPrazo());

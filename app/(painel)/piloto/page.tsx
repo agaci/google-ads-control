@@ -48,6 +48,13 @@ function Proposta({ p, i, relatorio, podeAprovar }: { p: PropostaRelatorio; i: n
         <span className="ds-nr">{p.titulo}</span>
         <div className="gc-sub">Porquê: {p.porque}</div>
         {p.esperado && <div className="gc-sub">Espera-se: {p.esperado}</div>}
+        {p.pedido?.accao === 'anuncio' && !p.linhas && (
+          <div className="gc-sub">
+            Títulos: {p.pedido.titulos.join(' | ')}
+            <br />
+            Descrições: {p.pedido.descricoes.join(' | ')}
+          </div>
+        )}
         {p.linhas && p.linhas.length > 0 && (
           <div className="gc-sub">
             {p.linhas.map((l) => l.campo + ': ' + l.antes + ' → ' + l.depois).join(' · ')}
@@ -55,7 +62,16 @@ function Proposta({ p, i, relatorio, podeAprovar }: { p: PropostaRelatorio; i: n
         )}
         {aberta && podeAprovar && p.pedido && (
           <div className="gc-accoes">
-            <Alterar rotulo="Pré-visualizar e aplicar" pedido={p.pedido as unknown as Record<string, unknown>} origem={{ relatorio, indice: i }} />
+            {p.pedido.accao === 'anuncio' ? (
+              <Alterar
+                rotulo="Rever e aplicar"
+                pedido={{ accao: 'anuncio', grupo: p.pedido.grupo, campanha: p.pedido.campanha }}
+                campos={{ tipo: 'anuncio', titulos: p.pedido.titulos, descricoes: p.pedido.descricoes, url: p.pedido.url, caminho1: p.pedido.caminho1, caminho2: p.pedido.caminho2 }}
+                origem={{ relatorio, indice: i }}
+              />
+            ) : (
+              <Alterar rotulo="Pré-visualizar e aplicar" pedido={p.pedido as unknown as Record<string, unknown>} origem={{ relatorio, indice: i }} />
+            )}
             <Rejeitar relatorio={relatorio} indice={i} />
           </div>
         )}

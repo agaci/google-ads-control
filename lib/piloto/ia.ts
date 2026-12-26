@@ -26,9 +26,12 @@ const texto = { type: 'string' };
 const PEDIDO = {
   type: 'object',
   additionalProperties: false,
-  required: ['accao', 'tipo', 'id', 'estado', 'campanha', 'grupo', 'euros', 'texto', 'correspondencia', 'nivel', 'sempre', 'intervalos', 'incluir', 'excluir', 'presenca'],
+  required: [
+    'accao', 'tipo', 'id', 'estado', 'campanha', 'grupo', 'euros', 'texto', 'correspondencia', 'nivel', 'sempre', 'intervalos', 'incluir', 'excluir', 'presenca',
+    'titulos', 'descricoes', 'url', 'caminho1', 'caminho2',
+  ],
   properties: {
-    accao: { type: 'string', enum: ['estado', 'orcamento', 'negativa', 'palavra', 'cpc', 'correspondencia', 'remover', 'horario', 'zonas', 'presenca'] },
+    accao: { type: 'string', enum: ['estado', 'orcamento', 'negativa', 'palavra', 'cpc', 'correspondencia', 'remover', 'horario', 'zonas', 'presenca', 'anuncio'] },
     tipo: nulo({ type: 'string', enum: ['campanha', 'grupo', 'palavra', 'anuncio'] }),
     id: nulo(texto),
     estado: nulo({ type: 'string', enum: ['ENABLED', 'PAUSED'] }),
@@ -46,6 +49,11 @@ const PEDIDO = {
     incluir: nulo({ type: 'array', items: texto }),
     excluir: nulo({ type: 'array', items: texto }),
     presenca: nulo({ type: 'string', enum: ['PRESENCE'] }),
+    titulos: nulo({ type: 'array', items: texto }),
+    descricoes: nulo({ type: 'array', items: texto }),
+    url: nulo(texto),
+    caminho1: nulo(texto),
+    caminho2: nulo(texto),
   },
 };
 
@@ -83,6 +91,7 @@ Como decides:
 - Nunca mexas na estratégia de licitação nem nos alvos de CPA ou ROAS: não há alteração para isso. O CPC de uma palavra só conta com licitação manual (MANUAL_CPC); com outra licitação, não proponhas CPC.
 - Os termos de pesquisa com custo e sem leads nem conversões, que não têm nada a ver com transportes ou entregas (ex.: emprego, cursos, gratuito, outras cidades fora das zonas), são negativas. Os que convertem e ainda não são palavra-chave (estado NONE) podem juntar-se, de preferência em frase ou exacta.
 - Horário e zonas: só com diferenças claras nos números por hora, dia da semana ou zona. As zonas usam os ids de zonasDePortugal ou os das campanhas; a lista de zonas é a completa (as que ficam), não só as que mudam.
+- Anúncios novos: só num grupo activo de uma campanha activa, com a força do anúncio fraca ou média, com títulos de desempenho LOW, ou com menos de 2 anúncios activos; no máximo 2 por relatório. Escreve em português de Portugal, para quem precisa de um transporte ou de uma entrega: 10 a 15 títulos de até 30 caracteres (conta os espaços) e 4 descrições de até 90. Mantém os títulos com desempenho BEST e GOOD, troca os LOW, põe as palavras-chave do grupo em alguns títulos, e um ou dois com o que distingue a Yourbox nos textos actuais (rapidez, preço, cobertura). Sem pontos de exclamação nos títulos, sem emojis, sem maiúsculas a mais, sem prometer o que os anúncios actuais não prometem. O url é o dos anúncios do grupo; os caminhos (até 15 caracteres, sem espaços) podem ficar vazios. O anúncio novo junta-se ao antigo: não proponhas pausar o antigo no mesmo relatório.
 - No máximo 10 propostas, as mais importantes primeiro. Se não houver nada que valha a pena, não proponhas nada: é uma resposta boa.
 
 Cada proposta:
@@ -97,6 +106,7 @@ Cada proposta:
   horario: {campanha, sempre: true} ou {campanha, sempre: false, intervalos: [{dia, de, ate}]} (horas inteiras, 0 a 24)
   zonas: {campanha, incluir: [ids], excluir: [ids]}
   presenca: {campanha, presenca: PRESENCE}
+  anuncio: {grupo, campanha, titulos: [...], descricoes: [...], url, caminho1, caminho2} (um anúncio adaptável de pesquisa novo)
 - porque: os números que te levam a propor (custo, cliques, leads, clientes, margem, período), em uma ou duas frases.
 - esperado: o que deve acontecer e em quanto tempo se vê.
 - prioridade: alta, media ou baixa.

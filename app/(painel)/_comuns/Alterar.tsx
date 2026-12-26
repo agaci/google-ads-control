@@ -7,7 +7,7 @@
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { NOME_PRESENCA, type Intervalo } from '@/lib/sync/criterios';
-import { CamposHorario, CamposZonas, linhasDoHorario, type Zona } from './CamposCampanha';
+import { CamposAnuncio, CamposHorario, CamposZonas, linhasDe, linhasDoHorario, type TextosAnuncio, type Zona } from './CamposCampanha';
 
 type Linha = { campo: string; antes: string; depois: string };
 type Previsao = { id: string; titulo: string; linhas: Linha[]; avisos: string[]; confirmarTambem: string | null; teste: boolean };
@@ -23,7 +23,9 @@ export type Campos =
   /** Fase 4, campanhas: o horário de agora (vazio: sem horário), as zonas de agora, a quem mostra agora. */
   | { tipo: 'horario'; intervalos: Intervalo[] }
   | { tipo: 'zonas'; incluir: Zona[]; excluir: Zona[] }
-  | { tipo: 'presenca'; actual: string };
+  | { tipo: 'presenca'; actual: string }
+  /** Fase 4, um anúncio novo: começa com os textos de um anúncio que já existe (para editar). */
+  | { tipo: 'anuncio'; titulos: string[]; descricoes: string[]; url: string; caminho1: string; caminho2: string };
 
 /** Um grupo de anúncios para escolher; com a campanha, quando a lista junta grupos de várias. */
 type Grupo = { id: string; nome: string; campanha?: string };
@@ -66,6 +68,11 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
   const [excluir, setExcluir] = useState<Zona[]>(campos.tipo === 'zonas' ? campos.excluir : []);
   const [presenca, setPresenca] = useState(campos.tipo === 'presenca' ? (campos.actual === 'PRESENCE' ? 'PRESENCE_OR_INTEREST' : 'PRESENCE') : 'PRESENCE');
   const [nivel, setNivel] = useState('campanha');
+  const [textos, setTextos] = useState<TextosAnuncio>(
+    campos.tipo === 'anuncio'
+      ? { titulos: campos.titulos.join('\n'), descricoes: campos.descricoes.join('\n'), url: campos.url, caminho1: campos.caminho1, caminho2: campos.caminho2 }
+      : { titulos: '', descricoes: '', url: '', caminho1: '', caminho2: '' },
+  );
   const grupos = campos.tipo === 'negativa' || campos.tipo === 'palavra' ? campos.grupos : [];
   const [grupo, setGrupo] = useState(grupos[0]?.id ?? '');
 
@@ -96,6 +103,8 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
       return sempre ? { ...pedido, sempre: true } : { ...pedido, sempre: false, intervalos: dias.filter((d) => d.ligado).map((d) => ({ dia: d.dia, de: d.de, ate: d.ate })) };
     if (campos.tipo === 'zonas') return { ...pedido, incluir: incluir.map((z) => z.id), excluir: excluir.map((z) => z.id) };
     if (campos.tipo === 'presenca') return { ...pedido, presenca };
+    if (campos.tipo === 'anuncio')
+      return { ...pedido, titulos: linhasDe(textos.titulos), descricoes: linhasDe(textos.descricoes), url: textos.url.trim(), caminho1: textos.caminho1, caminho2: textos.caminho2 };
     return pedido;
   }
 
@@ -195,6 +204,7 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
                   )}
                   {campos.tipo === 'correspondencia' && corresps}
                   {campos.tipo === 'horario' && <CamposHorario sempre={sempre} setSempre={setSempre} linhas={dias} setLinhas={setDias} />}
+                  {campos.tipo === 'anuncio' && <CamposAnuncio t={textos} setT={setTextos} />}
                   {campos.tipo === 'zonas' && <CamposZonas incluir={incluir} setIncluir={setIncluir} excluir={excluir} setExcluir={setExcluir} />}
                   {campos.tipo === 'presenca' && (
                     <label className="gc-campo">

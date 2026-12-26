@@ -46,6 +46,9 @@ depois de alguém carregar em **Correr agora**:
 
      Fica para aprovar:
      - tudo o resto (horários, zonas, campanhas, grupos, anúncios, remover, correspondência ampla);
+     - os **anúncios novos**: a IA escreve 10 a 15 títulos e 4 descrições a partir dos actuais. Mantém os de desempenho
+       BEST e GOOD e troca os LOW. Faz no máximo 2 por relatório, e só em grupos activos com anúncios fracos. No ecrã
+       Piloto, "Rever e aplicar" abre a janela com os textos, para os editar antes de aplicar;
      - o que pedir a segunda confirmação da escrita;
      - o que passar o máximo de alterações por dia;
      - **tudo**, se as leads dos últimos 7 dias caírem para menos de 60 % das dos 7 antes. Nesse caso, a IA é
@@ -87,20 +90,18 @@ no relatório. `PILOTO_MODELO` muda o modelo.
 - `npm run teste:piloto` (`scripts/ensaio-piloto.ts`, na conta de teste). Não gasta na IA: uma IA fingida devolve
   seis propostas conhecidas. O piloto corre em modo sozinho e o ensaio confirma:
   - três aplicadas: pausar uma palavra, uma negativa, o orçamento +10 %;
-  - uma por aprovar: o horário;
+  - duas por aprovar: o horário e um anúncio novo;
   - duas recusadas: remover a campanha, e uma palavra que não existe;
   - o relatório guardado, e a BD local actualizada;
   - o registo em nome do piloto;
   - a aprovação de uma pessoa a marcar a proposta como aplicada, e que uma proposta já tratada não se volta a ligar.
 
-  Depois desfaz. A 26/12/2026: 12 certas, 0 falhas.
-- A IA a sério ainda não correu: este PC não tem a chave. A primeira volta faz-se no servidor, em sombra (ver
-  `deploy/comgo/LEIA-ME.md`, "Ligar o piloto").
+  Depois desfaz. A 26/12/2026: 13 certas, 0 falhas.
+- A IA a sério corre no servidor (a chave só está lá). A primeira volta foi a 26/12/2026, em sombra: 8 propostas, uns
+  38 mil tokens de entrada, 0,36 USD.
 
 ## O que falta
 
-- **Os anúncios novos com textos da IA** (fase 4). A escrita ainda não sabe criar anúncios. Quando souber, o piloto
-  propõe textos que esperam sempre aprovação.
 - **O valor das conversões na Google** (fase 5) e **a previsão e a capacidade dos estafetas** (fase 6). Quando
   existirem, entram nos dados do piloto.
 - **Voltar atrás sozinho.** Quando as leads caem, o piloto pára de aplicar e propõe desfazer. O desfazer espera por

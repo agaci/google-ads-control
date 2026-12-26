@@ -4,7 +4,7 @@ import { avaliar, descrever, orcamentoActivo, projeccaoMes, quedaDeLeads, semNul
 import { lerResposta } from '@/lib/piloto/ia';
 import { emailDoRelatorio } from '@/lib/piloto/mensagem';
 import { eAltura } from '@/lib/piloto/piloto';
-import type { DocRelatorio } from '@/lib/piloto/relatorios';
+import { mesmoPedido, type DocRelatorio } from '@/lib/piloto/relatorios';
 import { ObjectId } from 'mongodb';
 
 const PALAVRA = '111~901';
@@ -160,6 +160,32 @@ describe('as regras das propostas', () => {
     expect(descrever(a.pedido, a.bruto, s)).toBe('Pausar a palavra-chave "estafeta lisboa" (URGENTE)');
     expect(descrever(b.pedido, b.bruto, s)).toMatch(/^Orçamento de URGENTE: 50,00 € → 55,00 € por dia$/);
     expect(semNulos({ a: 1, b: null, c: undefined })).toEqual({ a: 1 });
+  });
+});
+
+describe('os anúncios do piloto', () => {
+  const anuncio = prop({
+    accao: 'anuncio',
+    grupo: '111',
+    campanha: '10',
+    titulos: ['Estafetas em Lisboa', 'Entregas urgentes', 'Peça o seu orçamento'],
+    descricoes: ['Recolha e entrega no mesmo dia.', 'Preço fechado antes de confirmar.'],
+    url: 'https://www.yourbox.pt/',
+    caminho1: null,
+    caminho2: null,
+  });
+  it('pedem sempre aprovação, um por grupo', () => {
+    const r = avaliar([anuncio, anuncio], situacao(), cfg());
+    expect(r.map((x) => x.decisao)).toEqual(['aprovar', 'recusada']);
+    expect(r[0].motivo).toBe('Um anúncio novo pede sempre aprovação.');
+    expect(descrever(r[0].pedido, r[0].bruto, situacao())).toBe('Novo anúncio no grupo Envio urgente (URGENTE): Estafetas em Lisboa | Entregas urgentes | Peça o seu orçamento');
+  });
+  it('a pessoa pode editar os textos antes de aplicar: conta como a mesma proposta', () => {
+    const p = avaliar([anuncio], situacao(), cfg())[0].pedido!;
+    expect(mesmoPedido(p, { ...(p as Extract<typeof p, { accao: 'anuncio' }>), titulos: ['A', 'B', 'C'] })).toBe(true);
+    expect(mesmoPedido(p, { ...(p as Extract<typeof p, { accao: 'anuncio' }>), grupo: '222' })).toBe(false);
+    const pausa = avaliar([pausar()], situacao(), cfg())[0].pedido!;
+    expect(mesmoPedido(pausa, { accao: 'estado', tipo: 'palavra', id: PALAVRA, estado: 'ENABLED' })).toBe(false);
   });
 });
 

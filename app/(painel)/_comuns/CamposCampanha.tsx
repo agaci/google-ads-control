@@ -183,3 +183,58 @@ export function CamposZonas({
     </>
   );
 }
+
+// ── Um anúncio novo (fase 4): os títulos e as descrições, um por linha, com a contagem de caracteres. ──
+
+export type TextosAnuncio = { titulos: string; descricoes: string; url: string; caminho1: string; caminho2: string };
+
+/** As linhas de um campo de texto (sem as vazias). */
+export const linhasDe = (t: string) =>
+  t
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+function Contagem({ texto, max, minLinhas, maxLinhas }: { texto: string; max: number; minLinhas: number; maxLinhas: number }) {
+  const ls = linhasDe(texto);
+  const longas = ls.filter((l) => [...l].length > max);
+  const fora = ls.length < minLinhas || ls.length > maxLinhas;
+  return (
+    <small className={longas.length || fora ? 'ds-erro' : 'gc-sub'}>
+      {ls.length} de {minLinhas} a {maxLinhas}
+      {longas.length > 0 && ' · passam dos ' + max + ' caracteres: ' + longas.map((l) => '«' + l + '» (' + [...l].length + ')').join(', ')}
+    </small>
+  );
+}
+
+export function CamposAnuncio({ t, setT }: { t: TextosAnuncio; setT: (t: TextosAnuncio) => void }) {
+  return (
+    <>
+      <label className="gc-campo">
+        <span className="ds-label">Títulos, um por linha (até 30 caracteres cada; 10 a 15 dão um anúncio forte)</span>
+        <textarea className="ds-input" rows={10} value={t.titulos} onChange={(e) => setT({ ...t, titulos: e.target.value })} required autoFocus />
+        <Contagem texto={t.titulos} max={30} minLinhas={3} maxLinhas={15} />
+      </label>
+      <label className="gc-campo">
+        <span className="ds-label">Descrições, uma por linha (até 90 caracteres cada)</span>
+        <textarea className="ds-input" rows={4} value={t.descricoes} onChange={(e) => setT({ ...t, descricoes: e.target.value })} required />
+        <Contagem texto={t.descricoes} max={90} minLinhas={2} maxLinhas={4} />
+      </label>
+      <label className="gc-campo">
+        <span className="ds-label">Endereço final</span>
+        <input className="ds-input" type="url" value={t.url} onChange={(e) => setT({ ...t, url: e.target.value })} required />
+      </label>
+      <span className="gc-campo-linha">
+        <label className="gc-campo">
+          <span className="ds-label">Caminho 1</span>
+          <input className="ds-input" maxLength={15} value={t.caminho1} onChange={(e) => setT({ ...t, caminho1: e.target.value })} />
+        </label>
+        <label className="gc-campo">
+          <span className="ds-label">Caminho 2</span>
+          <input className="ds-input" maxLength={15} value={t.caminho2} onChange={(e) => setT({ ...t, caminho2: e.target.value })} />
+        </label>
+      </span>
+      <small className="gc-sub">Os caminhos são o que aparece depois do domínio no anúncio (até 15 caracteres, sem espaços). Podem ficar vazios.</small>
+    </>
+  );
+}

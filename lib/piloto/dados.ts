@@ -197,8 +197,21 @@ export async function recolherDados(config: ConfigPiloto, agora = new Date()): P
     })),
     legendaTermos: 'estado: ADDED já é palavra-chave, EXCLUDED já é negativa, NONE nenhum; palavras: "texto|correspondência" que o activou',
     anuncios: anuncios
-      .filter((a) => a.anuncio.estado !== 'REMOVED')
-      .map((a) => ({ id: a.anuncio._id, campanha: a.anuncio.campanha, estado: a.anuncio.estado, aprovacao: a.anuncio.aprovacao, forca: a.anuncio.forca, metricas30: m(a) })),
+      .filter((a) => a.anuncio.estado !== 'REMOVED' && n.campanhas.get(a.anuncio.campanha)?.estado !== 'REMOVED')
+      .map((a) => ({
+        id: a.anuncio._id,
+        campanha: a.anuncio.campanha,
+        grupo: a.anuncio.grupo,
+        estado: a.anuncio.estado,
+        aprovacao: a.anuncio.aprovacao,
+        forca: a.anuncio.forca,
+        metricas30: m(a),
+        url: a.anuncio.urls[0] ?? null,
+        caminho: a.anuncio.caminho || null,
+        titulos: a.anuncio.titulos.map((t) => t.texto + (t.desempenho ? ' [' + t.desempenho + ']' : '')),
+        descricoes: a.anuncio.descricoes.map((t) => t.texto + (t.desempenho ? ' [' + t.desempenho + ']' : '')),
+      })),
+    legendaAnuncios: 'cada título e descrição leva o desempenho da Google entre parênteses: BEST, GOOD, LOW, LEARNING, PENDING, UNRATED',
     porDiaDaSemana30: [0, 1, 2, 3, 4, 5, 6].map((d) => {
       const cs = horas.filter((h) => h.diaSemana === d);
       return [['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d], ...m({ impressoes: cs.reduce((a, x) => a + x.impressoes, 0), cliques: cs.reduce((a, x) => a + x.cliques, 0), custo: cs.reduce((a, x) => a + x.custo, 0), conversoes: cs.reduce((a, x) => a + x.conversoes, 0) })];

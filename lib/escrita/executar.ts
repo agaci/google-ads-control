@@ -171,6 +171,8 @@ async function refrescarLocal(p: Pedido): Promise<void> {
     await guardar('criteriosCampanha', docs);
     // Os critérios que saíram já não vêm: saem da BD, como na sincronização.
     await db.collection('criteriosCampanha').deleteMany({ campanha: p.campanha, actualizado: { $lt: agora } });
+  } else if (p.accao === 'anuncio') {
+    await guardar('anuncios', (await pesquisar(GAQL_ANUNCIOS + ' AND ad_group.id = ' + p.grupo)).map((l) => paraAnuncio(l, agora)));
   } else if (p.accao === 'estado' && p.tipo === 'anuncio') {
     const [g, a] = p.id.split('~');
     await guardar('anuncios', (await pesquisar(GAQL_ANUNCIOS + ' AND ad_group.id = ' + g + ' AND ad_group_ad.ad.id = ' + a)).map((l) => paraAnuncio(l, agora)));

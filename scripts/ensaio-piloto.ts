@@ -1,4 +1,4 @@
-// Ensaio do piloto na CONTA DE TESTE, sem gastar na IA: uma IA fingida devolve propostas conhecidas, e o piloto passa-as
+// Ensaio do piloto na CONTA DE TESTE, sem gastar na IA: uma IA fingida devolve sete propostas conhecidas, e o piloto passa-as
 // pelo caminho todo (os dados de hoje, as regras, o modo sozinho a aplicar pela escrita normal, o relatório, o email).
 // Depois aprova uma proposta como uma pessoa (a pré-visualização com a origem), confirma que o relatório a marca, e
 // desfaz o que se pode desfazer.
@@ -74,6 +74,12 @@ async function principal() {
         esperado: 'fica por aprovar',
         prioridade: 'media',
       },
+      {
+        pedido: { ...NULOS, accao: 'anuncio', grupo: envio._id, campanha: urgente._id, titulos: [carimbo, 'Entregas urgentes hoje', 'Estafetas em todo o país'], descricoes: ['Recolha e entrega no mesmo dia.', 'Preço fechado antes de confirmar.'], url: 'https://www.yourbox.pt/' },
+        porque: 'ensaio: um anúncio novo (pede sempre aprovação)',
+        esperado: 'fica por aprovar',
+        prioridade: 'baixa',
+      },
       { pedido: { ...NULOS, accao: 'remover', tipo: 'campanha', id: urgente._id }, porque: 'ensaio: remover uma campanha (o piloto não faz)', esperado: 'recusada', prioridade: 'baixa' },
       { pedido: { ...NULOS, accao: 'estado', tipo: 'palavra', id: envio._id + '~1', estado: 'PAUSED' }, porque: 'ensaio: uma palavra que não existe', esperado: 'recusada', prioridade: 'baixa' },
     ],
@@ -87,7 +93,7 @@ async function principal() {
   for (const p of r.propostas) log('       [' + p.estado + '] ' + p.titulo + (p.motivo || p.erro ? ' (' + (p.erro ?? p.motivo) + ')' : ''));
 
   const conversoes = r.numeros.conversoesAEntrar;
-  const esperado: EstadoProposta[] = ['aplicada', 'aplicada', conversoes ? 'aplicada' : 'recusada', 'por aprovar', 'recusada', 'recusada'];
+  const esperado: EstadoProposta[] = ['aplicada', 'aplicada', conversoes ? 'aplicada' : 'recusada', 'por aprovar', 'por aprovar', 'recusada', 'recusada'];
   r.propostas.forEach((p, i) => verificar('proposta ' + (i + 1) + ' (' + p.titulo + ')', p.estado === esperado[i], p.estado + ', esperado ' + esperado[i]));
   if (!conversoes) log('       (a conta de teste tem alertas críticos das conversões: o orçamento não sobe, como deve ser)');
 

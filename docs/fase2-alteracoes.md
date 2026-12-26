@@ -122,14 +122,32 @@ A app da conta real continua em http://localhost:3400, com a sua BD. As duas par
 - A Google não deixa experimentar numa conta de teste as simulações de lances nem o envio de conversões: essas partes
   (fases 5 e 6) provam-se de outra maneira.
 
-## Mais tarde: ligar a escrita na conta real
+## Os anúncios novos (fase 4, 26/12/2026)
+
+- Na página Anúncios, cada anúncio adaptável tem o botão **Novo anúncio a partir deste**. Abre a janela com os títulos,
+  as descrições, o endereço e os caminhos dele, para editar. A Google não deixa mudar os textos de um anúncio que já
+  existe: cria-se um novo e, depois de aprovado, pausa-se o antigo.
+- Os limites da Google, validados antes de chegar lá:
+  - 3 a 15 títulos de até 30 caracteres, sem pontos de exclamação;
+  - 2 a 4 descrições de até 90 caracteres;
+  - nada repetido e sem emojis;
+  - caminhos até 15 caracteres, sem espaços.
+- Os travões:
+  - no máximo 3 anúncios adaptáveis activos por grupo (o máximo da Google);
+  - nada de um anúncio com os mesmos títulos de outro;
+  - aviso se o domínio não for o dos outros anúncios do grupo, e com menos de 8 títulos.
+- O anúncio fica activo e a Google revê-o antes de o mostrar.
+- O piloto também os propõe, sempre para aprovar (`piloto.md`).
+- Ensaio na conta de teste: com o anúncio novo, criado, guardado na BD local e pausado, 33 ok e 0 falhas.
+
+## Ligar a escrita na conta real (ligada a 26/12/2026)
 
 Só depois de experimentado na conta de teste, e com o OK do Helder:
 
 1. No Google Ads real: Administrador → Acesso e segurança → a conta de serviço → mudar de "Só de leitura" para
    **Padrão**.
 2. No servidor, em `~/google-ads-control/deploy/comgo/.env`: `PERMITIR_ESCRITA_REAL=sim`, e
-   `docker compose up -d` (a app e o worker: o piloto no modo sozinho escreve pelo worker).
+   `docker compose up -d` (a app e o worker: o piloto no modo sozinho escreve pelo worker). Feito a 26/12/2026.
 3. A página Campanhas passa a dizer "As alterações estão ligadas na conta REAL", e a janela de cada alteração diz o
    mesmo, a vermelho.
 

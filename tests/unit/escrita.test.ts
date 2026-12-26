@@ -336,3 +336,59 @@ describe('as campanhas (fase 4): horário, zonas, a quem mostra, remover', () =>
     expect(resumoHorario([])).toBe('sempre');
   });
 });
+
+describe('fase 4: um anúncio novo', () => {
+  const base = {
+    accao: 'anuncio',
+    grupo: '111',
+    campanha: '10',
+    titulos: ['Estafetas em Lisboa', 'Entregas urgentes', 'Peça já o seu orçamento'],
+    descricoes: ['Recolha e entrega no mesmo dia, em Lisboa e no Porto.', 'Preço fechado antes de confirmar.'],
+    url: 'https://www.yourbox.pt/',
+    caminho1: 'estafetas',
+    caminho2: '',
+  };
+  const ctxGrupo: Contexto = { ...ctx, nomeGrupo: 'Envio urgente' };
+
+  it('valida os textos com os limites da Google', () => {
+    expect(lerPedido(base)).toMatchObject({ accao: 'anuncio', titulos: base.titulos, url: 'https://www.yourbox.pt/' });
+    expect(lerPedido({ ...base, titulos: ['Só um', 'Dois'] })).toContain('3 a 15 títulos');
+    expect(lerPedido({ ...base, titulos: [...base.titulos, 'Um título comprido demais para caber'] })).toContain('Passa dos 30 caracteres');
+    expect(lerPedido({ ...base, titulos: [...base.titulos, 'Entregas Urgentes'] })).toContain('repetidos');
+    expect(lerPedido({ ...base, titulos: [...base.titulos, 'Rápido!'] })).toContain('exclamação');
+    expect(lerPedido({ ...base, descricoes: ['Só uma.'] })).toContain('2 a 4 descrições');
+    expect(lerPedido({ ...base, url: 'yourbox.pt' })).toContain('URL completo');
+    expect(lerPedido({ ...base, caminho1: 'com espaço' })).toContain('sem espaços');
+    expect(lerPedido({ ...base, caminho1: '', caminho2: 'x' })).toContain('precisa do primeiro');
+    expect(lerPedido({ ...base, titulos: [...base.titulos, 'Entregas 🚚'] })).toContain('emojis');
+  });
+
+  it('cria o anúncio activo; trava com 3 activos ou os mesmos títulos', () => {
+    const p = lerPedido(base) as Pedido;
+    const vivo = (n: number, titulos = ['Outro']) =>
+      lerVivo(
+        p,
+        [...Array(n)].map((_, i) => ({
+          adGroup: { name: 'Envio urgente', status: 'ENABLED' },
+          adGroupAd: { status: 'ENABLED', ad: { id: String(i + 1), type: 'RESPONSIVE_SEARCH_AD', finalUrls: ['https://www.yourbox.pt/'], responsiveSearchAd: { headlines: titulos.map((text) => ({ text })) } } },
+        })),
+      );
+    const plano = planear(p, vivo(1), ctxGrupo);
+    expect(plano.bloqueios).toEqual([]);
+    expect(plano.servico).toBe('adGroupAds');
+    expect(plano.titulo).toBe('Novo anúncio no grupo «Envio urgente»');
+    expect(plano.operacoes[0]).toMatchObject({
+      create: {
+        adGroup: 'customers/1234567890/adGroups/111',
+        status: 'ENABLED',
+        ad: { finalUrls: ['https://www.yourbox.pt/'], responsiveSearchAd: { headlines: [{ text: 'Estafetas em Lisboa' }, { text: 'Entregas urgentes' }, { text: 'Peça já o seu orçamento' }], path1: 'estafetas' } },
+      },
+    });
+    expect((plano.operacoes[0] as { create: { ad: { responsiveSearchAd: Record<string, unknown> } } }).create.ad.responsiveSearchAd.path2).toBeUndefined();
+    expect(plano.avisos.join(' ')).toContain('menos de 8 títulos');
+    expect(planear(p, vivo(3), ctxGrupo).bloqueios[0]).toContain('máximo da Google é 3');
+    expect(planear(p, vivo(1, ['entregas urgentes', 'Estafetas em Lisboa', 'Peça já o seu orçamento']), ctxGrupo).bloqueios[0]).toContain('mesmos títulos');
+    // Um domínio diferente do dos outros anúncios do grupo é um aviso.
+    expect(planear(lerPedido({ ...base, url: 'https://exemplo.pt/' }) as Pedido, vivo(1), ctxGrupo).avisos.join(' ')).toContain('não é o dos outros anúncios');
+  });
+});
