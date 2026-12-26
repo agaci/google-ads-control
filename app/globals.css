@@ -1131,3 +1131,19 @@ details > summary {
 .gc-aviso-escrita {
   margin: 0 0 16px;
 }
+
+/* O ecrã Piloto: os parágrafos da análise e a parte que se abre. */
+.gc-paragrafo {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+.gc-detalhes {
+  margin-top: 12px;
+}
+
+.gc-detalhes > summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 8px;
+}

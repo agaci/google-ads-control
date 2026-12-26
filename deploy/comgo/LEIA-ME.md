@@ -124,6 +124,25 @@ Depois de revista e aprovada a rota do dashboard de leads (ramo `feat/leads-para
    clique, … clientes com serviços`. Se mostrar `recusou o segredo`, os dois valores não são iguais.
 5. Abrir `https://ads.yourbox.pt/retorno`.
 
+## Ligar o piloto automático
+
+O piloto (`docs/piloto.md`) precisa de uma chave da API da Anthropic, só no worker.
+
+1. Criar a chave em https://platform.claude.com → **API keys** → **Create key**. Não a mandar pelo chat nem por email.
+2. No servidor, guardá-la no `.env` sem aparecer no ecrã. Cola-se a chave quando o comando a pedir; não aparece nada
+   enquanto se cola:
+
+   ```
+   cd ~/google-ads-control/deploy/comgo && read -rsp 'Cole a chave e carregue Enter: ' K && echo && grep -v '^ANTHROPIC_API_KEY=' .env > .env.novo && printf 'ANTHROPIC_API_KEY=%s\n' "$K" >> .env.novo && mv .env.novo .env && chmod 600 .env; unset K
+   ```
+
+3. Actualizar: `cd ~/google-ads-control && git pull && cd deploy/comgo && docker compose up -d --build`.
+4. `docker logs --tail 5 yb-gads-worker` deve dizer `piloto com IA` na linha "a arrancar".
+5. A primeira volta, em sombra (não aplica nada, mesmo com a escrita ligada):
+   `docker exec yb-gads-worker node .worker/worker.mjs --uma --piloto`. Leva um ou dois minutos e mostra as propostas.
+6. Abrir `https://ads.yourbox.pt/piloto` para ler o relatório, e escolher o modo em Definições → Piloto automático
+   (começar pela sombra).
+
 ## Actualizar
 
 `cd ~/google-ads-control && git pull && cd deploy/comgo && docker compose up -d --build`

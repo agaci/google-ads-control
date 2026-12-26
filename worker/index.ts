@@ -7,6 +7,10 @@
 // npm run worker -- --uma uma volta e sai (sincroniza se for a altura, e vigia)
 // npm run worker -- --uma --longa   força a leitura dos últimos 30 dias
 // npm run worker -- --uma --negocio força o retorno (as leads do dashboard de leads, os clientes e os serviços)
+// npm run worker -- --uma --piloto  força uma volta do piloto (a IA; em sombra, se estiver desligado)
+//
+// E uma vez por dia, à hora das Definições, o piloto automático (lib/piloto/piloto.ts): a IA lê os resultados, propõe
+// ou aplica as alterações conforme o modo, e manda o relatório.
 
 import { fechar } from '@/lib/db';
 import { estadoConta } from '@/lib/gads/conta';
@@ -15,6 +19,10 @@ import { actualizarNegocio, configLeads, estadoNegocio } from '@/lib/negocio/neg
 import { avisarAlertas } from '@/lib/avisos/avisar';
 import { garantirIndicesAvisos } from '@/lib/avisos/servidor';
 import { vigiar } from '@/lib/vigia/vigiar';
+import { correrPilotoJa, talvezPiloto } from '@/lib/piloto/piloto';
+import { iaConfigurada } from '@/lib/piloto/ia';
+import { garantirIndicesPiloto } from '@/lib/piloto/relatorios';
+import type { DocRelatorio } from '@/lib/piloto/relatorios';
 
 const SYNC_MS = Math.max(15, Number(process.env.GADS_SYNC_MIN) || 60) * 60_000;
 const VIGIA_MS = 15 * 60_000;
@@ -69,6 +77,26 @@ async function talvezNegocio(forcar: boolean) {
   }
 }
 
+function logPiloto(r: DocRelatorio | null | 'nada') {
+  if (r === 'nada') return;
+  if (!r) return log('piloto já a correr noutro lado');
+  const conta = (e: string) => r.propostas.filter((p) => p.estado === e).length;
+  log(
+    'piloto ok (' + r.modo + '): ' + r.propostas.length + ' propostas, ' + conta('aplicada') + ' aplicadas, ' + conta('por aprovar') + ' por aprovar, ' +
+      conta('sombra') + ' em sombra, ' + conta('recusada') + ' recusadas, ' + conta('falhou') + ' falharam; ' + r.ia.modelo + ' ' + r.ia.entrada + '+' + r.ia.saida +
+      ' tokens (' + r.ia.custoUsd + ' USD); email ' + r.email,
+  );
+  for (const p of r.propostas) log('  [' + p.estado + '] ' + p.titulo + (p.motivo || p.erro ? ' (' + (p.erro ?? p.motivo) + ')' : ''));
+}
+
+async function talvezDoPiloto() {
+  try {
+    logPiloto(await talvezPiloto());
+  } catch (x) {
+    log('piloto falhou:', msg(x));
+  }
+}
+
 async function volta(forcar?: TipoSync, negocio = false) {
   const conta = estadoConta();
   if (!conta.ok) {
@@ -77,6 +105,7 @@ async function volta(forcar?: TipoSync, negocio = false) {
     try {
       const fez = await talvezSincronizar(forcar);
       await talvezNegocio(negocio);
+      await talvezDoPiloto();
       if (fez) return talvezVigiar(true);
     } catch (e) {
       log('sincronização falhou:', msg(e));
@@ -104,7 +133,15 @@ if (args.includes('--uma')) {
   try {
     await garantirIndices();
     await garantirIndicesAvisos();
-    await volta(forcar, args.includes('--negocio'));
+    await garantirIndicesPiloto();
+    if (args.includes('--piloto')) {
+      try {
+        logPiloto(await correrPilotoJa('worker --piloto'));
+      } catch (x) {
+        log('piloto falhou:', msg(x));
+        process.exitCode = 1;
+      }
+    } else await volta(forcar, args.includes('--negocio'));
   } catch (e) {
     log('falhou:', e instanceof Error ? e.stack : e);
     process.exitCode = 1;
@@ -112,8 +149,8 @@ if (args.includes('--uma')) {
     await fechar();
   }
 } else {
-  log('a arrancar: sincronização de ' + SYNC_MS / 60_000 + ' em ' + SYNC_MS / 60_000 + ' min, vigia de 15 em 15 min, ' + (configLeads() ? 'retorno de 6 em 6 h' : 'retorno desligado (falta o GADS_LEADS_TOKEN)'));
-  await Promise.all([garantirIndices(), garantirIndicesAvisos()]).catch((e) => log('índices por fazer (' + msg(e) + ')'));
+  log('a arrancar: sincronização de ' + SYNC_MS / 60_000 + ' em ' + SYNC_MS / 60_000 + ' min, vigia de 15 em 15 min, ' + (configLeads() ? 'retorno de 6 em 6 h' : 'retorno desligado (falta o GADS_LEADS_TOKEN)') + ', ' + (iaConfigurada() ? 'piloto com IA' : 'piloto sem IA (falta a ANTHROPIC_API_KEY)'));
+  await Promise.all([garantirIndices(), garantirIndicesAvisos(), garantirIndicesPiloto()]).catch((e) => log('índices por fazer (' + msg(e) + ')'));
   ciclo();
   setInterval(ciclo, 60_000);
   for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => process.exit(0));

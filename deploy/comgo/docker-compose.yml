@@ -1,7 +1,7 @@
 # A app Google Ads no servidor do comgo, ao lado da Yourbox (C:\projects\yourbox-next\deploy\comgo, projecto yb-teste).
 #
 #   yb-gads          https://ads.yourbox.pt  (túnel da Cloudflare -> yb-gads:3400)
-#   yb-gads-worker   a sincronização com a Google de hora a hora e a vigia das conversões (sem porta)
+#   yb-gads-worker   a sincronização com a Google de hora a hora, a vigia das conversões e o piloto (sem porta)
 #
 # Usa o Mongo da Yourbox (yb-mongo-teste) pela rede "interna" do compose dela: lê da weby (só leitura) e escreve na
 # base yb_gads. Não têm porta para fora: só o túnel chega à app.
@@ -71,6 +71,12 @@ services:
       EMAIL_DE: info@weby.com.pt
       # AVISOS_ENVIO=desligado no .env: os alertas ficam só no ecrã.
       AVISOS_ENVIO: ${AVISOS_ENVIO:-}
+      # O piloto automático (docs/piloto.md): a chave da API da Anthropic, só aqui (a app não fala com a IA). Sem ela,
+      # o piloto não corre e o resto sim. PILOTO_MODELO muda o modelo (por omissão claude-opus-5-5).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PILOTO_MODELO: ${PILOTO_MODELO:-}
+      # O piloto no modo sozinho aplica pelo mesmo caminho das alterações à mão: na conta REAL, só com isto no .env.
+      PERMITIR_ESCRITA_REAL: ${PERMITIR_ESCRITA_REAL:-}
       NODE_OPTIONS: --max-old-space-size=192
     volumes:
       - ./segredos:/segredos:ro

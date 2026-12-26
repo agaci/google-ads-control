@@ -1,5 +1,6 @@
 // POST /api/escritas: as alterações na conta Google Ads (fase 2), em dois passos.
-//   { passo: 'prever', pedido }                       a pré-visualização (a Google valida e não aplica)
+//   { passo: 'prever', pedido, origem? }              a pré-visualização (a Google valida e não aplica); origem: a
+//                                                     proposta do piloto de onde vem ({ relatorio, indice })
 //   { passo: 'aplicar', id, confirmouTambem? }        aplica a pré-visualização (a mesma pessoa, até 10 min depois)
 // Só administradores, só desta origem, e só se a guarda deixar (conta de teste, ou a real ligada de propósito).
 
@@ -8,6 +9,7 @@ import { lerPedido } from '@/lib/escrita/accoes';
 import { aplicar, prever } from '@/lib/escrita/executar';
 import { ErroEscrita } from '@/lib/escrita/guarda';
 import { ErroGoogleAds } from '@/lib/gads/api';
+import { lerOrigem } from '@/lib/piloto/relatorios';
 import { erro, json, origemValida } from '@/lib/http';
 
 export async function POST(req: Request) {
@@ -15,11 +17,11 @@ export async function POST(req: Request) {
   try {
     const admin = await adminActual();
     if (!admin) return json(401, { error: 'A sessão terminou. Entre de novo.' });
-    const corpo = (await req.json().catch(() => null)) as { passo?: string; pedido?: unknown; id?: unknown; confirmouTambem?: unknown } | null;
+    const corpo = (await req.json().catch(() => null)) as { passo?: string; pedido?: unknown; id?: unknown; confirmouTambem?: unknown; origem?: unknown } | null;
     if (corpo?.passo === 'prever') {
       const p = lerPedido(corpo.pedido);
       if (typeof p === 'string') return json(400, { error: p });
-      return json(200, { ok: true, previsao: await prever(p, admin) });
+      return json(200, { ok: true, previsao: await prever(p, admin, lerOrigem(corpo.origem)) });
     }
     if (corpo?.passo === 'aplicar' && typeof corpo.id === 'string') {
       return json(200, { ok: true, ...(await aplicar(corpo.id, admin, corpo.confirmouTambem === true)) });

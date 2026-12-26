@@ -16,9 +16,11 @@
     "teste:dev": "node scripts/teste.mjs dev",
     "teste:worker": "npm run worker:build --silent && node scripts/teste.mjs worker",
     "teste:preparar": "npm run worker:build --silent && node scripts/teste.mjs preparar",
-    "teste:ensaio": "npm run worker:build --silent && node scripts/teste.mjs ensaio"
+    "teste:ensaio": "npm run worker:build --silent && node scripts/teste.mjs ensaio",
+    "teste:piloto": "npm run worker:build --silent && node scripts/teste.mjs piloto"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "bcryptjs": "3.0.3",
     "mongodb": "7.10.1",
     "next": "16.4.5",

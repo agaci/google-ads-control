@@ -20,6 +20,7 @@ import { lerConfig } from '../avisos/servidor';
 import { alertasAbertos } from '../vigia/vigiar';
 import { chaveDoVivo, gaqlDoVivo, lerVivo, planear, type LinhaPlano, type Pedido, type Plano } from './accoes';
 import { ErroEscrita, exigirEscrita } from './guarda';
+import { marcarProposta, propostaPorTratar, type Origem } from '../piloto/relatorios';
 
 const VALIDADE_MS = 10 * 60_000;
 
@@ -43,6 +44,8 @@ export type DocEscrita = {
   feitoEm?: Date;
   resposta?: unknown;
   erro?: string;
+  /** A proposta do piloto de onde veio (aprovada por uma pessoa no ecrã Piloto). */
+  origem?: Origem;
 };
 
 export type Previsao = { id: string; titulo: string; linhas: LinhaPlano[]; avisos: string[]; confirmarTambem: string | null; teste: boolean };
@@ -78,8 +81,10 @@ async function contexto(p: Pedido) {
 }
 
 /** Passo 1: a pré-visualização. Lança ErroEscrita com o motivo, se a guarda, um travão ou a Google recusarem. */
-export async function prever(p: Pedido, quem: Admin): Promise<Previsao> {
+export async function prever(p: Pedido, quem: Admin, origem?: Origem | null): Promise<Previsao> {
   const guarda = await exigirEscrita();
+  // Uma proposta do piloto só fica ligada se ainda estiver por tratar e for o mesmo pedido.
+  const deProposta = origem && (await propostaPorTratar(origem, p)) ? origem : undefined;
   const vivo = await lerAgora(p);
   const plano = planear(p, vivo, await contexto(p));
   if (plano.bloqueios.length) throw new ErroEscrita(plano.bloqueios.join(' '));
@@ -105,6 +110,7 @@ export async function prever(p: Pedido, quem: Admin): Promise<Previsao> {
     quem,
     previstoEm: agora,
     expira: new Date(agora.getTime() + VALIDADE_MS),
+    ...(deProposta ? { origem: deProposta } : {}),
   };
   await (await col()).insertOne(doc);
   return { id: doc._id.toHexString(), titulo: doc.titulo, linhas: doc.linhas, avisos: doc.avisos, confirmarTambem: doc.confirmarTambem, teste: doc.teste };
@@ -140,6 +146,11 @@ export async function aplicar(id: string, quem: Admin, confirmouTambem: boolean)
     throw new ErroEscrita('A Google recusou: ' + erro);
   }
   await refrescarLocal(doc.pedido).catch((e) => console.error('[escrita] BD local por actualizar:', e instanceof Error ? e.message : e));
+  if (doc.origem) {
+    await marcarProposta(doc.origem, 'aplicada', quem.nome || quem.email, { escrita: id, linhas: doc.linhas }).catch((e) =>
+      console.error('[escrita] proposta do piloto por marcar:', e instanceof Error ? e.message : e),
+    );
+  }
   return { titulo: doc.titulo };
 }
 

@@ -5,14 +5,29 @@ import { adminActual } from '@/lib/auth/pedido';
 import { emailConfigurado } from '@/lib/avisos/email';
 import { administradores, chavesVapid, lerConfig, refDe, subscricoes, ultimosEnvios } from '@/lib/avisos/servidor';
 import { quando } from '@/lib/tempo';
+import { DIAS_ANTES_DE_SOZINHO } from '@/lib/piloto/config';
+import { lerConfigPiloto, primeiroRelatorioEnsaiado } from '@/lib/piloto/relatorios';
 import FormDefinicoes, { type Browser } from './FormDefinicoes';
+import FormPiloto from './FormPiloto';
 
 export const metadata = { title: 'Definições' };
 
 const DESTINO_EMAIL: Record<string, string> = { enviado: 'enviado', registado: 'só no registo (sem MAIL_URL)', nenhum: '—' };
 
 export default async function Definicoes() {
-  const [admin, config, admins, subs, envios, vapid] = await Promise.all([adminActual(), lerConfig(), administradores(), subscricoes(), ultimosEnvios(10), chavesVapid()]);
+  const [admin, config, admins, subs, envios, vapid, piloto, primeiro] = await Promise.all([
+    adminActual(),
+    lerConfig(),
+    administradores(),
+    subscricoes(),
+    ultimosEnvios(10),
+    chavesVapid(),
+    lerConfigPiloto(),
+    primeiroRelatorioEnsaiado(),
+  ]);
+  const { alteradoEm: pAlteradoEm, alteradoPor: pAlteradoPor, pedidoEm: _p, pedidoPor: _q, ...pilotoInicial } = piloto;
+  const abre = primeiro ? new Date(primeiro.getTime() + DIAS_ANTES_DE_SOZINHO * 86_400_000) : null;
+  const sozinhoAbre = abre && abre <= new Date() ? null : abre ? abre.toLocaleDateString('pt-PT', { timeZone: 'Europe/Lisbon' }) : '';
   const browsers: Browser[] = subs.map((s) => ({
     ref: refDe(s.endpoint),
     nome: s.nome,
@@ -34,6 +49,12 @@ export default async function Definicoes() {
         temEmail={emailConfigurado()}
         desligadoNoAmbiente={process.env.AVISOS_ENVIO === 'desligado'}
         alterado={alteradoEm ? quando(alteradoEm) + (alteradoPor ? ', por ' + alteradoPor : '') : null}
+      />
+
+      <FormPiloto
+        inicial={pilotoInicial}
+        sozinhoAbre={sozinhoAbre}
+        alterado={pAlteradoEm ? quando(pAlteradoEm) + (pAlteradoPor ? ', por ' + pAlteradoPor : '') : null}
       />
 
       <div className="ds-card">

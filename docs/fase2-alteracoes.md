@@ -129,7 +129,7 @@ Só depois de experimentado na conta de teste, e com o OK do Helder:
 1. No Google Ads real: Administrador → Acesso e segurança → a conta de serviço → mudar de "Só de leitura" para
    **Padrão**.
 2. No servidor, em `~/google-ads-control/deploy/comgo/.env`: `PERMITIR_ESCRITA_REAL=sim`, e
-   `docker compose up -d yb-gads`.
+   `docker compose up -d` (a app e o worker: o piloto no modo sozinho escreve pelo worker).
 3. A página Campanhas passa a dizer "As alterações estão ligadas na conta REAL", e a janela de cada alteração diz o
    mesmo, a vermelho.
 

@@ -32,10 +32,12 @@ const eur = (v: number) => v.toLocaleString('pt-PT', { style: 'currency', curren
 
 type Props = {
   rotulo: string;
-  /** O pedido, sem os campos que a pessoa escolhe na janela. */
-  pedido: Record<string, string>;
+  /** O pedido, sem os campos que a pessoa escolhe na janela (ou inteiro, numa proposta do piloto). */
+  pedido: Record<string, unknown>;
   campos?: Campos;
   perigo?: boolean;
+  /** A proposta do piloto de onde vem (o ecrã Piloto): aplicada, fica marcada no relatório. */
+  origem?: { relatorio: string; indice: number };
 };
 
 async function pedir<T>(corpo: unknown): Promise<T> {
@@ -45,7 +47,7 @@ async function pedir<T>(corpo: unknown): Promise<T> {
   return d as T;
 }
 
-export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, perigo = false }: Props) {
+export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, perigo = false, origem }: Props) {
   const router = useRouter();
   const janela = useRef<HTMLDialogElement>(null);
   const [passo, setPasso] = useState<'campos' | 'a prever' | 'previsto' | 'a aplicar' | 'feito'>('campos');
@@ -101,7 +103,7 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
     setPasso('a prever');
     setErro('');
     try {
-      const r = await pedir<{ previsao: Previsao }>({ passo: 'prever', pedido: pedidoCompleto() });
+      const r = await pedir<{ previsao: Previsao }>({ passo: 'prever', pedido: pedidoCompleto(), ...(origem ? { origem } : {}) });
       setPrevisao(r.previsao);
       setPasso('previsto');
     } catch (e) {

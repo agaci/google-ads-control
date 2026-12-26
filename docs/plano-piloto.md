@@ -23,6 +23,11 @@ anúncios novos com a IA.
 
 Tudo com pré-visualização (`validateOnly`), confirmação com o antes e o depois, e registo, como na fase 2.
 
+**Mudança de ordem, decidida pelo Helder a 26/12/2026:** as duas maneiras ao mesmo tempo, a manual e a automática pela
+IA, que lê os resultados e faz sempre um relatório do que mudou e porquê. O piloto (fase 7) foi feito já, com os três
+modos e os limites (`piloto.md`). Usa o retorno da fase 3 em vez do valor das conversões e da previsão, que vêm depois
+(fases 5 e 6).
+
 - Campanhas: activar, pausar, remover; orçamento; horários; zonas.
 - Palavras-chave: criar, mudar o CPC máximo, mudar a correspondência (a Google não a deixa mudar: cria-se a nova e
   pausa-se a antiga), pausar, remover; negativas na campanha, no grupo e em listas.

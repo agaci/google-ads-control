@@ -161,7 +161,7 @@ export async function enviar(email: { assunto: string; texto: string } | null, p
   return r;
 }
 
-export type DocEnvio = { em: Date; tipo: 'alertas' | 'teste'; assunto: string; chaves: string[]; emails: number; browsers: number } & ResultadoEnvio;
+export type DocEnvio = { em: Date; tipo: 'alertas' | 'teste' | 'piloto'; assunto: string; chaves: string[]; emails: number; browsers: number } & ResultadoEnvio;
 
 export async function registarEnvio(d: DocEnvio): Promise<void> {
   await (await col<DocEnvio>('envios')).insertOne({ ...d });
