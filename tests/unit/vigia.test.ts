@@ -216,6 +216,10 @@ describe('vigia das conversões', () => {
     expect(chaves(entrada({ pedidosCsv: [{ at: new Date('2026-12-24T03:00:00Z'), status: 200, rows: 0 }] }))).toEqual(['csv-vazio']);
     // Vazio depois de um domingo é normal.
     expect(chaves(entrada({ pedidosCsv: [{ at: new Date('2026-12-21T03:00:00Z'), status: 200, rows: 0 }], agora: new Date('2026-12-21T14:00:00Z'), dias: historico('2026-12-21', 40), ultimaSyncOk: new Date('2026-12-21T13:30:00Z'), accoes: [leadYourbox({}, '2026-12-19 03:31:00')] }))).toEqual([]);
+    // Vazio depois de um dia útil sem cliques (um feriado, as campanhas em pausa) também é normal.
+    const semCliques = entrada({ pedidosCsv: [{ at: new Date('2026-12-24T03:00:00Z'), status: 200, rows: 0 }] });
+    semCliques.dias = semCliques.dias.map((d) => (d.data === '2026-12-23' ? { ...d, cliques: 3 } : d));
+    expect(chaves(semCliques)).not.toContain('csv-vazio');
     // Sem registos para ler (a cópia local): a regra não corre.
     expect(chaves(entrada({ pedidosCsv: null }))).toEqual([]);
   });

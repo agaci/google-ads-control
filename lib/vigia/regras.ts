@@ -52,6 +52,15 @@ export type EntradaVigia = {
 };
 
 const horas = (ms: number) => ms / 3600_000;
+
+/**
+ * Um ficheiro vazio só é estranho depois de um dia útil com cliques: depois de um fim-de-semana, de um feriado ou de um
+ * dia com as campanhas em pausa (ex.: o Natal de 2026, com a URGENTE pausada), é normal não haver conversões.
+ */
+function vazioConta(e: EntradaVigia, pedido: Date, minCliques: number): boolean {
+  const ontem = somarDias(horaLisboa(pedido).slice(0, 10), -1);
+  return diaDaSemana(ontem) % 6 !== 0 && (e.dias.find((d) => d.data === ontem)?.cliques ?? 0) >= minCliques;
+}
 const fmt1 = (n: number) => n.toLocaleString('pt-PT', { maximumFractionDigits: 1 });
 const dia = (d: string) => nomeDoDia(d) + ' ' + diaCurto(d);
 
@@ -223,7 +232,7 @@ export function avaliar(e: EntradaVigia): Condicao[] {
         titulo: 'O ficheiro das conversões deu erro à Google',
         texto: 'O pedido de ' + quando(ultimo.at) + ' recebeu HTTP ' + ultimo.status + ' do dashboard de leads.',
       });
-    } else if (ultimo.rows === 0 && diaDaSemana(somarDias(horaLisboa(ultimo.at).slice(0, 10), -1)) % 6 !== 0) {
+    } else if (ultimo.rows === 0 && vazioConta(e, ultimo.at, c.minCliques)) {
       out.push({
         chave: 'csv-vazio',
         nivel: 'aviso',
