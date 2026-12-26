@@ -1,6 +1,6 @@
 'use client';
 
-// Um botão de alteração (fase 2) e a janela dela: (os campos, se houver) → pré-visualizar → o antes e o depois, os
+// Um botão de alteração (fases 2 e 4) e a janela dela: (os campos, se houver) → pré-visualizar → o antes e o depois, os
 // avisos e, se for preciso, a segunda confirmação → aplicar. Fala com /api/escritas. Não importa nada que importe
 // lib/db.ts.
 
@@ -13,8 +13,16 @@ type Previsao = { id: string; titulo: string; linhas: Linha[]; avisos: string[];
 export type Campos =
   | { tipo: 'nenhum' }
   | { tipo: 'orcamento'; euros: number }
-  | { tipo: 'negativa'; texto: string; grupos: { id: string; nome: string }[] }
-  | { tipo: 'palavra'; texto: string; grupos: { id: string; nome: string }[] };
+  | { tipo: 'negativa'; texto: string; grupos: Grupo[] }
+  | { tipo: 'palavra'; texto: string; grupos: Grupo[] }
+  /** O CPC máximo de uma palavra: o dela (null: usa o do grupo) e o que conta agora. */
+  | { tipo: 'cpc'; euros: number | null; efectivo: number }
+  | { tipo: 'correspondencia'; texto: string; actual: string };
+
+/** Um grupo de anúncios para escolher; com a campanha, quando a lista junta grupos de várias. */
+type Grupo = { id: string; nome: string; campanha?: string };
+
+const eur = (v: number) => v.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
 
 type Props = {
   rotulo: string;
@@ -41,8 +49,9 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
   const [segunda, setSegunda] = useState(false);
   // Os campos da janela.
   const [euros, setEuros] = useState(campos.tipo === 'orcamento' ? String(campos.euros) : '');
-  const [texto, setTexto] = useState(campos.tipo === 'negativa' || campos.tipo === 'palavra' ? campos.texto : '');
-  const [corresp, setCorresp] = useState('EXACT');
+  const [texto, setTexto] = useState(campos.tipo === 'negativa' || campos.tipo === 'palavra' || campos.tipo === 'correspondencia' ? campos.texto : '');
+  const [corresp, setCorresp] = useState(campos.tipo === 'correspondencia' ? (campos.actual === 'EXACT' ? 'PHRASE' : 'EXACT') : 'EXACT');
+  const [cpc, setCpc] = useState(campos.tipo === 'cpc' && campos.euros != null ? String(campos.euros) : '');
   const [nivel, setNivel] = useState('campanha');
   const grupos = campos.tipo === 'negativa' || campos.tipo === 'palavra' ? campos.grupos : [];
   const [grupo, setGrupo] = useState(grupos[0]?.id ?? '');
@@ -64,7 +73,12 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
   function pedidoCompleto(): Record<string, unknown> {
     if (campos.tipo === 'orcamento') return { ...pedido, euros };
     if (campos.tipo === 'negativa') return { ...pedido, texto, correspondencia: corresp, nivel, ...(nivel === 'grupo' ? { grupo } : {}) };
-    if (campos.tipo === 'palavra') return { ...pedido, texto, correspondencia: corresp, grupo };
+    if (campos.tipo === 'palavra') {
+      const campanha = grupos.find((g) => g.id === grupo)?.campanha;
+      return { ...pedido, texto, correspondencia: corresp, grupo, ...(campanha ? { campanha } : {}) };
+    }
+    if (campos.tipo === 'cpc') return { ...pedido, euros: cpc.trim() };
+    if (campos.tipo === 'correspondencia') return { ...pedido, correspondencia: corresp };
     return pedido;
   }
 
@@ -150,6 +164,19 @@ export default function Alterar({ rotulo, pedido, campos = { tipo: 'nenhum' }, p
                       </span>
                     </label>
                   )}
+                  {campos.tipo === 'cpc' && (
+                    <label className="gc-campo">
+                      <span className="ds-label">
+                        CPC máximo (agora {campos.euros != null ? eur(campos.euros) : 'o do grupo, ' + eur(campos.efectivo)})
+                      </span>
+                      <span className="gc-campo-linha">
+                        <input className="ds-input" type="number" min={0.01} step="0.01" value={cpc} onChange={(e) => setCpc(e.target.value)} placeholder="o do grupo" autoFocus />
+                        <span className="gc-sub">€</span>
+                      </span>
+                      <small className="gc-sub">Vazio: a palavra passa a usar o CPC do grupo.</small>
+                    </label>
+                  )}
+                  {campos.tipo === 'correspondencia' && corresps}
                   {(campos.tipo === 'negativa' || campos.tipo === 'palavra') && (
                     <>
                       <label className="gc-campo">

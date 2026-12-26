@@ -1,9 +1,10 @@
-// As alterações que a app sabe fazer (fase 2) e o plano de cada uma: o que muda (antes e depois), as operações a mandar
+// As alterações que a app sabe fazer (fases 2 e 4) e o plano de cada uma: o que muda (antes e depois), as operações a mandar
 // à Google, os avisos e os travões. Puro: sem BD nem rede (testes em tests/unit/escrita.test.ts). O que fala com a
 // Google (ler o estado de agora, pré-visualizar, aplicar) está em executar.ts.
 //
 // Fica de fora, de propósito: a estratégia e os alvos de licitação (CLAUDE.md: não mexer na licitação nem no CPA alvo
-// sem conversões a entrar), criar campanhas e editar anúncios.
+// sem conversões a entrar), criar campanhas e editar anúncios. O CPC de cada palavra só se muda com licitação manual
+// (com a automática, a Google ignora-o).
 
 import { recurso, type ServicoEscrita } from '../gads/api';
 import type { Travoes } from './travoes';
@@ -17,7 +18,11 @@ export type Pedido =
   | { accao: 'estado'; tipo: TipoEstado; id: string; estado: 'ENABLED' | 'PAUSED' }
   | { accao: 'orcamento'; campanha: string; euros: number }
   | { accao: 'negativa'; texto: string; correspondencia: Correspondencia; nivel: 'campanha' | 'grupo'; campanha: string; grupo?: string }
-  | { accao: 'palavra'; texto: string; correspondencia: Correspondencia; grupo: string; campanha: string };
+  | { accao: 'palavra'; texto: string; correspondencia: Correspondencia; grupo: string; campanha: string }
+  // Fase 4: as palavras-chave. O CPC a null volta ao do grupo.
+  | { accao: 'cpc'; id: string; euros: number | null }
+  | { accao: 'correspondencia'; id: string; correspondencia: Correspondencia }
+  | { accao: 'remover'; tipo: 'palavra'; id: string };
 
 
 const ID = /^\d{1,20}$/;
@@ -69,6 +74,28 @@ export function lerPedido(v: unknown): Pedido | string {
       if (nivel === 'grupo' && (!grupo || !ID.test(grupo))) return 'Grupo de anúncios inválido.';
       return { accao: 'negativa', texto, correspondencia, nivel, campanha, ...(nivel === 'grupo' ? { grupo } : {}) };
     }
+    case 'cpc': {
+      const id = String(o.id ?? '');
+      if (!ID_DUPLO.test(id)) return 'Identificador inválido.';
+      const bruto = String(o.euros ?? '').trim();
+      if (bruto === '') return { accao: 'cpc', id, euros: null };
+      const euros = Math.round(Number(bruto.replace(',', '.')) * 100) / 100;
+      if (!Number.isFinite(euros) || euros < 0.01 || euros > 1_000) return 'O CPC máximo tem de ser um valor entre 0,01 € e 1 000 €, ou vazio para usar o do grupo.';
+      return { accao: 'cpc', id, euros };
+    }
+    case 'correspondencia': {
+      const id = String(o.id ?? '');
+      if (!ID_DUPLO.test(id)) return 'Identificador inválido.';
+      const correspondencia = o.correspondencia as Correspondencia;
+      if (!CORRESPONDENCIAS.includes(correspondencia)) return 'Correspondência inválida.';
+      return { accao: 'correspondencia', id, correspondencia };
+    }
+    case 'remover': {
+      if (o.tipo !== 'palavra') return 'Tipo inválido.';
+      const id = String(o.id ?? '');
+      if (!ID_DUPLO.test(id)) return 'Identificador inválido.';
+      return { accao: 'remover', tipo: 'palavra', id };
+    }
     default:
       return 'Alteração desconhecida.';
   }
@@ -79,7 +106,20 @@ export function lerPedido(v: unknown): Pedido | string {
 export type Vivo =
   | { accao: 'estado'; existe: boolean; estado: string; nome: string }
   | { accao: 'orcamento'; existe: boolean; orcamento: string; euros: number; partilhado: boolean; campanhas: number; nome: string }
-  | { accao: 'negativa' | 'palavra'; existentes: { texto: string; correspondencia: string; negativa: boolean }[] };
+  | { accao: 'negativa' | 'palavra'; existentes: { texto: string; correspondencia: string; negativa: boolean }[] }
+  | {
+      accao: 'cpc' | 'correspondencia' | 'remover';
+      existe: boolean;
+      estado: string;
+      texto: string;
+      correspondencia: string;
+      /** O CPC máximo da própria palavra (null: usa o do grupo) e o que conta de facto. */
+      cpc: number | null;
+      cpcEfectivo: number;
+      licitacao: string;
+      /** As outras palavras do grupo (só na correspondência, para não duplicar). */
+      existentes: { texto: string; correspondencia: string; negativa: boolean }[];
+    };
 
 /** O que tem de estar igual entre a pré-visualização e o aplicar. */
 export function chaveDoVivo(v: Vivo): string {
@@ -105,14 +145,28 @@ export function gaqlDoVivo(p: Pedido): string {
         : `SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.negative FROM ad_group_criterion WHERE ad_group.id = ${p.grupo} AND ad_group_criterion.type = 'KEYWORD'`;
     case 'palavra':
       return `SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.negative FROM ad_group_criterion WHERE ad_group.id = ${p.grupo} AND ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.status != 'REMOVED'`;
+    case 'cpc':
+    case 'correspondencia':
+    case 'remover': {
+      // O grupo inteiro (para a correspondência não duplicar); a palavra é a do critério.
+      const [g] = p.id.split('~');
+      return `SELECT ad_group_criterion.criterion_id, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.negative, ad_group_criterion.status, ad_group_criterion.cpc_bid_micros, ad_group_criterion.effective_cpc_bid_micros, campaign.bidding_strategy_type FROM ad_group_criterion WHERE ad_group.id = ${g} AND ad_group_criterion.type = 'KEYWORD'`;
+    }
   }
 }
 
 type Linha = {
-  campaign?: { name?: string; status?: string; campaignBudget?: string };
+  campaign?: { name?: string; status?: string; campaignBudget?: string; biddingStrategyType?: string };
   campaignBudget?: { amountMicros?: string; explicitlyShared?: boolean; referenceCount?: string };
   adGroup?: { name?: string; status?: string };
-  adGroupCriterion?: { status?: string; negative?: boolean; keyword?: { text?: string; matchType?: string } };
+  adGroupCriterion?: {
+    criterionId?: string;
+    status?: string;
+    negative?: boolean;
+    keyword?: { text?: string; matchType?: string };
+    cpcBidMicros?: string;
+    effectiveCpcBidMicros?: string;
+  };
   campaignCriterion?: { negative?: boolean; keyword?: { text?: string; matchType?: string } };
   adGroupAd?: { status?: string; ad?: { responsiveSearchAd?: { headlines?: { text?: string }[] } } };
 };
@@ -147,6 +201,32 @@ export function lerVivo(p: Pedido, linhas: Linha[]): Vivo {
           .filter((x): x is NonNullable<typeof x> => !!x?.keyword?.text)
           .map((x) => ({ texto: x.keyword!.text!.toLowerCase(), correspondencia: x.keyword!.matchType ?? '', negativa: x.negative === true })),
       };
+    case 'cpc':
+    case 'correspondencia':
+    case 'remover': {
+      const criterio = p.id.split('~')[1];
+      const a = linhas.find((x) => x.adGroupCriterion?.criterionId === criterio);
+      const c = a?.adGroupCriterion;
+      const cpc = Number(c?.cpcBidMicros ?? 0) / 1_000_000;
+      return {
+        accao: p.accao,
+        existe: !!c,
+        estado: c?.status ?? '',
+        texto: (c?.keyword?.text ?? '').toLowerCase(),
+        correspondencia: c?.keyword?.matchType ?? '',
+        cpc: cpc > 0 ? cpc : null,
+        cpcEfectivo: Number(c?.effectiveCpcBidMicros ?? 0) / 1_000_000,
+        licitacao: a?.campaign?.biddingStrategyType ?? '',
+        // Só a correspondência precisa das outras; nas outras alterações, ficam fora da chave (não as estragam).
+        existentes:
+          p.accao === 'correspondencia'
+            ? linhas
+                .map((x) => x.adGroupCriterion)
+                .filter((x): x is NonNullable<typeof x> => !!x?.keyword?.text && x.criterionId !== criterio && x.status !== 'REMOVED')
+                .map((x) => ({ texto: x.keyword!.text!.toLowerCase(), correspondencia: x.keyword!.matchType ?? '', negativa: x.negative === true }))
+            : [],
+      };
+    }
   }
 }
 
@@ -259,6 +339,79 @@ export function planear(p: Pedido, v: Vivo, ctx: Contexto): Plano {
       avisos,
       bloqueios,
       confirmarTambem,
+    };
+  }
+
+  if ((p.accao === 'cpc' || p.accao === 'correspondencia' || p.accao === 'remover') && v.accao === p.accao) {
+    const palavra = comCorresp(v.texto || p.id, v.correspondencia);
+    if (!v.existe) bloqueios.push('A palavra-chave não existe na conta (pode ter sido removida).');
+    else if (v.estado === 'REMOVED') bloqueios.push('A palavra-chave está removida.');
+    const recursoPalavra = recurso('adGroupCriteria', p.id);
+    const cpcTexto = (c: number | null) => (c == null ? 'o do grupo' + (v.cpcEfectivo > 0 && v.cpc == null ? ' (' + eur(v.cpcEfectivo) + ')' : '') : eur(c));
+
+    if (p.accao === 'cpc') {
+      // Com licitação automática, a Google ignora o CPC de cada palavra: mudá-lo não faria nada.
+      if (v.existe && v.licitacao !== 'MANUAL_CPC')
+        bloqueios.push('A campanha usa licitação automática (' + (v.licitacao || 'desconhecida') + '): a Google ignora o CPC de cada palavra-chave.');
+      if (p.euros != null && p.euros > ctx.travoes.cpcMax) bloqueios.push('Acima do CPC máximo que a app aceita (' + eur(ctx.travoes.cpcMax) + '; muda-se nas Definições).');
+      if (v.existe && (p.euros == null ? v.cpc == null : v.cpc != null && Math.abs(p.euros - v.cpc) < 0.005)) bloqueios.push('O CPC máximo já é esse.');
+      const base = v.cpc ?? v.cpcEfectivo;
+      const subida = p.euros != null && base > 0 ? ((p.euros - base) / base) * 100 : 0;
+      if (subida > ctx.travoes.subidaPct) confirmarTambem = 'Confirmo a subida de ' + Math.round(subida) + ' % no CPC máximo (de ' + eur(base) + ' para ' + eur(p.euros!) + ').';
+      if (p.euros != null && p.euros > base) avisos.push(...avisoConversoes(ctx));
+      avisos.push('O CPC máximo é o mais que se paga por um clique: a Google cobra muitas vezes menos. Um CPC mais alto pode dar mais impressões, não mais clientes.');
+      return {
+        titulo: 'Mudar o CPC máximo de ' + palavra,
+        linhas: [{ campo: 'CPC máximo', antes: cpcTexto(v.cpc), depois: cpcTexto(p.euros) }],
+        servico: 'adGroupCriteria',
+        // Sem o valor e com o campo na máscara, a Google apaga o CPC da palavra e passa a usar o do grupo.
+        operacoes: [{ update: { resourceName: recursoPalavra, ...(p.euros != null ? { cpcBidMicros: String(Math.round(p.euros * 100) * 10_000) } : {}) }, updateMask: 'cpcBidMicros' }],
+        avisos,
+        bloqueios,
+        confirmarTambem,
+      };
+    }
+
+    if (p.accao === 'correspondencia') {
+      if (v.existe && v.correspondencia === p.correspondencia) bloqueios.push('A correspondência já é ' + NOME_CORRESP[p.correspondencia] + '.');
+      const nova = comCorresp(v.texto, p.correspondencia);
+      if (v.existentes.some((x) => !x.negativa && x.texto === v.texto && x.correspondencia === p.correspondencia))
+        bloqueios.push('Já existe ' + nova + ' neste grupo: active essa em vez de criar outra.');
+      avisos.push(
+        'A Google não deixa mudar a correspondência de uma palavra-chave: cria-se ' + nova + ' e ' + palavra + (v.estado === 'ENABLED' ? ' fica em pausa' : ' continua em pausa') + ', com o histórico dela. A nova começa do zero, e o índice de qualidade pode levar uns dias.',
+      );
+      if (p.correspondencia === 'BROAD') avisos.push('Em correspondência ampla, a Google mostra o anúncio também em pesquisas parecidas. Veja os termos nos dias a seguir.');
+      const grupo = recurso('adGroups', p.id.split('~')[0]);
+      const estadoNova = v.estado === 'PAUSED' ? 'PAUSED' : 'ENABLED';
+      const operacoes: unknown[] = [
+        { create: { adGroup: grupo, status: estadoNova, keyword: { text: v.texto, matchType: p.correspondencia }, ...(v.cpc != null ? { cpcBidMicros: String(Math.round(v.cpc * 100) * 10_000) } : {}) } },
+      ];
+      if (v.estado === 'ENABLED') operacoes.push({ update: { resourceName: recursoPalavra, status: 'PAUSED' }, updateMask: 'status' });
+      return {
+        titulo: 'Mudar a correspondência de ' + palavra + ' para ' + NOME_CORRESP[p.correspondencia],
+        linhas: [
+          { campo: 'Correspondência', antes: NOME_CORRESP[v.correspondencia as Correspondencia] ?? (v.correspondencia || '—'), depois: NOME_CORRESP[p.correspondencia] },
+          { campo: 'Palavra nova', antes: '—', depois: nova + ' (' + (NOME_ESTADO[estadoNova] ?? estadoNova).toLowerCase() + ')' },
+          ...(v.estado === 'ENABLED' ? [{ campo: 'Palavra de agora', antes: 'Activa', depois: 'Em pausa' }] : []),
+        ],
+        servico: 'adGroupCriteria',
+        operacoes,
+        avisos,
+        bloqueios,
+        confirmarTambem,
+      };
+    }
+
+    // Remover: não se desfaz (cria-se de novo, sem o histórico). Pede sempre a segunda confirmação.
+    avisos.push('Para só parar de gastar, pausar chega e desfaz-se com um clique. Remover não se desfaz: para voltar, cria-se de novo e começa sem histórico.');
+    return {
+      titulo: 'Remover a palavra-chave ' + palavra,
+      linhas: [{ campo: 'Estado', antes: NOME_ESTADO[v.estado] ?? (v.estado || '—'), depois: 'Removida' }],
+      servico: 'adGroupCriteria',
+      operacoes: [{ remove: recursoPalavra }],
+      avisos,
+      bloqueios,
+      confirmarTambem: 'Confirmo que quero remover ' + palavra + ', sabendo que não se desfaz.',
     };
   }
 

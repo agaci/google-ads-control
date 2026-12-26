@@ -43,7 +43,7 @@ export const paraGrupo = (l: LinhaGrupo, agora: Date): DocGrupo => ({
 
 export const GAQL_PALAVRAS = `SELECT ad_group_criterion.criterion_id, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type,
   ad_group_criterion.status, ad_group_criterion.negative, ad_group_criterion.system_serving_status, ad_group_criterion.approval_status,
-  ad_group_criterion.quality_info.quality_score, ad_group_criterion.effective_cpc_bid_micros, ad_group.id, campaign.id
+  ad_group_criterion.quality_info.quality_score, ad_group_criterion.cpc_bid_micros, ad_group_criterion.effective_cpc_bid_micros, ad_group.id, campaign.id
   FROM ad_group_criterion WHERE ad_group_criterion.type = 'KEYWORD'`;
 
 export type DocPalavra = {
@@ -59,6 +59,8 @@ export type DocPalavra = {
   aprovacao: string;
   /** O índice de qualidade (1 a 10), quando a Google o dá. */
   qualidade: number | null;
+  /** O CPC máximo da própria palavra (null: usa o do grupo). Só conta com licitação manual. */
+  cpc: number | null;
   cpcEfectivo: number;
   grupo: string;
   campanha: string;
@@ -74,6 +76,7 @@ type LinhaPalavra = {
     systemServingStatus?: string;
     approvalStatus?: string;
     qualityInfo?: { qualityScore?: number };
+    cpcBidMicros?: string;
     effectiveCpcBidMicros?: string;
   };
   adGroup?: { id?: string };
@@ -92,6 +95,7 @@ export function paraPalavra(l: LinhaPalavra, agora: Date): DocPalavra {
     servico: c.systemServingStatus ?? '',
     aprovacao: c.approvalStatus ?? '',
     qualidade: typeof c.qualityInfo?.qualityScore === 'number' ? c.qualityInfo.qualityScore : null,
+    cpc: deMicros(c.cpcBidMicros) > 0 ? deMicros(c.cpcBidMicros) : null,
     cpcEfectivo: deMicros(c.effectiveCpcBidMicros),
     grupo,
     campanha: String(l.campaign?.id ?? ''),

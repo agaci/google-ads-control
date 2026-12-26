@@ -10,12 +10,22 @@ documento).
 | Onde | Alteração |
 |------|-----------|
 | Campanhas | Pausar ou activar uma campanha ou um grupo de anúncios; mudar o orçamento diário de uma campanha. |
-| Palavras-chave | Pausar ou activar uma palavra-chave. |
+| Palavras-chave | Pausar ou activar; juntar uma palavra-chave a qualquer grupo; mudar o CPC máximo (só nas campanhas com licitação manual; vazio volta ao do grupo); mudar a correspondência; remover (fase 4, 26/12/2026). As que não têm métricas no período aparecem numa lista à parte, com os mesmos botões. |
 | Termos de pesquisa | A partir de um termo: juntar uma palavra negativa, na campanha inteira ou só num grupo, ou juntar uma palavra-chave a um grupo. Em ambos os casos escolhe-se a correspondência (exacta, frase ou ampla). |
 | Anúncios | Pausar ou activar um anúncio. |
 
 Fica de fora, de propósito: a estratégia de licitação e os alvos (CPA, ROAS), porque não se mexe na licitação sem
 conversões a entrar. Também ficam de fora criar campanhas e editar anúncios. Faz-se no site do Google Ads.
+
+**As palavras-chave (fase 4):**
+
+- **CPC máximo.** Com licitação automática (maximizar conversões, CPA alvo…), a Google ignora o CPC de cada
+  palavra: a app recusa e diz porquê. Acima do travão "CPC máximo de uma palavra-chave" (10 € por omissão, nas
+  Definições), recusa. Uma subida acima da percentagem do orçamento pede a segunda confirmação.
+- **Correspondência.** A Google não deixa mudar a de uma palavra que existe: a app cria a nova (com o mesmo estado e o
+  mesmo CPC) e põe a de agora em pausa, com o histórico dela, num só pedido. Se a nova já existir no grupo, recusa.
+- **Remover** não se desfaz (cria-se de novo, sem histórico): pede sempre a segunda confirmação, e a janela lembra que
+  pausar chega para parar de gastar.
 
 ## Como é cada alteração
 
@@ -72,7 +82,9 @@ dinheiro.
    "Leitura da conta" deve dizer "conta de teste". Depois experimenta-se cada alteração.
 
 A app da conta real continua em http://localhost:3400, com a sua BD. As duas partilham o cookie de sessão de
-`localhost`, por isso entrar numa fecha a sessão da outra.
+`localhost`, por isso entrar numa fecha a sessão da outra. E não correm ao mesmo tempo: o Next 16 recusa um segundo
+`next dev` na mesma pasta ("Another next dev server is already running"). Pára-se uma para abrir a outra. O
+`npm run teste:ensaio` não precisa de nenhuma das duas.
 
 ## A conta de teste, feita (26/12/2026)
 
@@ -89,7 +101,9 @@ A app da conta real continua em http://localhost:3400, com a sua BD. As duas par
 - `npm run teste:ensaio` (`scripts/ensaio-escrita.ts`) passa cada alteração pelo caminho completo da app (guarda,
   pré-visualização, registo, aplicar com o estado relido, BD local) e desfaz o que se pode desfazer. A 26/12: 15 ok,
   0 falhas. Activar e pausar campanha, grupo, palavra e anúncio; orçamento; negativa; palavra nova; e o conflito (uma
-  pré-visualização é recusada se a conta mudar entretanto). Gasta cerca de 60 operações.
+  pré-visualização é recusada se a conta mudar entretanto). Gasta cerca de 60 operações. Com a fase 4 (26/12): 21 ok,
+  0 falhas, com uma palavra nova (com um carimbo, para se poder repetir), o CPC, a correspondência, remover as duas, e
+  a prova de que as removidas saem da BD local. Cerca de 100 operações.
 - A Google não deixa experimentar numa conta de teste as simulações de lances nem o envio de conversões: essas partes
   (fases 5 e 6) provam-se de outra maneira.
 

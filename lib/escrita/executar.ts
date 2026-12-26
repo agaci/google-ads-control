@@ -155,9 +155,11 @@ async function refrescarLocal(p: Pedido): Promise<void> {
   } else if (p.accao === 'estado' && p.tipo === 'anuncio') {
     const [g, a] = p.id.split('~');
     await guardar('anuncios', (await pesquisar(GAQL_ANUNCIOS + ' AND ad_group.id = ' + g + ' AND ad_group_ad.ad.id = ' + a)).map((l) => paraAnuncio(l, agora)));
-  } else if ((p.accao === 'estado' && p.tipo === 'palavra') || p.accao === 'palavra') {
+  } else if ((p.accao === 'estado' && p.tipo === 'palavra') || p.accao === 'palavra' || p.accao === 'cpc' || p.accao === 'correspondencia' || p.accao === 'remover') {
     const g = p.accao === 'palavra' ? p.grupo : p.id.split('~')[0];
     await guardar('palavras', (await pesquisar(GAQL_PALAVRAS + ' AND ad_group.id = ' + g)).map((l) => paraPalavra(l, agora)));
+    // A Google não devolve as removidas: as do grupo que não vieram saem da BD, como na sincronização.
+    await db.collection('palavras').deleteMany({ grupo: g, actualizado: { $lt: agora } });
   }
   // As negativas não têm colecção própria: os termos passam a "Já é negativa" na próxima sincronização.
 }

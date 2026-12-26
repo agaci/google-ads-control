@@ -383,6 +383,14 @@ export default function FormDefinicoes({ inicial, admins, browsers, vapid, temEm
             sufixo="%"
             aoMudar={(n) => setC({ ...c, travoes: { ...c.travoes, subidaPct: n } })}
           />
+          <NumeroVigia
+            rotulo="CPC máximo de uma palavra-chave"
+            ajuda="A app recusa pôr um CPC máximo acima disto numa palavra-chave (só nas campanhas com licitação manual). A mesma percentagem de cima pede a segunda confirmação."
+            valor={c.travoes.cpcMax}
+            limites={LIMITES_TRAVOES.cpcMax}
+            sufixo="€"
+            aoMudar={(n) => setC({ ...c, travoes: { ...c.travoes, cpcMax: n } })}
+          />
         </div>
         <p className="ds-note">A estratégia e os alvos de licitação (CPA, ROAS) não se mudam pela app: só no Google Ads, e nunca com as conversões a falhar.</p>
       </div>

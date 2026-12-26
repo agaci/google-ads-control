@@ -22,7 +22,7 @@ export type ConfigAvisos = {
 
 export const CONFIG_AVISOS: ConfigAvisos = { ligado: true, emails: [], push: true, avisarFecho: true, lembrarHoras: 24, vigia: CONFIG_VIGIA, travoes: TRAVOES };
 
-export const LIMITES_TRAVOES: Record<keyof Travoes, [number, number]> = { orcamentoMax: [5, 5000], subidaPct: [5, 500] };
+export const LIMITES_TRAVOES: Record<keyof Travoes, [number, number]> = { orcamentoMax: [5, 5000], subidaPct: [5, 500], cpcMax: [0.5, 100] };
 
 /** Os limites aceites para cada número (o que vier de fora disto fica no limite). */
 export const LIMITES_VIGIA: Record<keyof ConfigVigia, [number, number]> = {
@@ -50,6 +50,7 @@ export function configCompleta(d: unknown): ConfigAvisos {
   const travoes: Travoes = {
     orcamentoMax: Math.round(numero(t.orcamentoMax, LIMITES_TRAVOES.orcamentoMax, TRAVOES.orcamentoMax)),
     subidaPct: Math.round(numero(t.subidaPct, LIMITES_TRAVOES.subidaPct, TRAVOES.subidaPct)),
+    cpcMax: Math.round(numero(t.cpcMax, LIMITES_TRAVOES.cpcMax, TRAVOES.cpcMax) * 100) / 100,
   };
   return {
     ligado: typeof o.ligado === 'boolean' ? o.ligado : CONFIG_AVISOS.ligado,

@@ -86,6 +86,14 @@ export async function palavrasSemImpressoes(i: Intervalo, campanha?: string): Pr
   );
 }
 
+/** Todas as palavras-chave que existem (não negativas, não removidas): para as que não aparecem nas métricas do período. */
+export async function palavrasExistentes(campanha?: string): Promise<DocPalavra[]> {
+  return (await dbGads())
+    .collection<DocPalavra>('palavras')
+    .find({ negativa: false, estado: { $ne: 'REMOVED' }, ...(campanha ? { campanha } : {}) }, comPrazo())
+    .toArray();
+}
+
 // ---------- Anúncios ----------
 
 export type LinhaAnuncio = Numeros & { anuncio: DocAnuncio };

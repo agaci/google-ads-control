@@ -1,11 +1,12 @@
 // Ensaio da escrita na CONTA DE TESTE: passa cada alteração pelo caminho completo da app (lib/escrita/executar.ts:
 // guarda → pré-visualização com validateOnly → registo → aplicar, com o estado relido → BD local actualizada) e desfaz
-// o que se pode desfazer. Também prova que uma pré-visualização é recusada se a conta mudar entretanto.
+// o que se pode desfazer. Também prova que uma pré-visualização é recusada se a conta mudar entretanto. As palavras que
+// cria levam um carimbo (ensaio <número>), para se poder repetir: no fim, removem-se.
 //
 //   npm run teste:ensaio
 //
 // Corre pelo scripts/teste.mjs (a conta do .env.teste.local, a BD yb_gads_teste). Precisa das campanhas do
-// npm run teste:preparar e de uma sincronização (npm run teste:worker). Cada alteração gasta 4 operações da quota.
+// npm run teste:preparar e de uma sincronização (npm run teste:worker). Cada alteração gasta cerca de 5 operações.
 
 import { comPrazo, dbGads, fechar } from '@/lib/db';
 import { aplicar, prever } from '@/lib/escrita/executar';
@@ -64,9 +65,39 @@ async function principal() {
   await passo('anúncio', { accao: 'estado', tipo: 'anuncio', id: anuncio._id, estado: 'PAUSED' });
   await passo('anúncio (desfazer)', { accao: 'estado', tipo: 'anuncio', id: anuncio._id, estado: 'ENABLED' });
 
-  // As que não se desfazem pela app (fica uma de cada; numa segunda volta, a app recusa-as por já existirem).
-  await passo('negativa', { accao: 'negativa', texto: 'gratis', correspondencia: 'PHRASE', nivel: 'campanha', campanha: urgente._id });
-  await passo('palavra nova', { accao: 'palavra', texto: 'estafeta lisboa', correspondencia: 'EXACT', grupo: envio._id, campanha: urgente._id });
+  // A negativa não se desfaz pela app: fica na conta de teste, com o carimbo.
+  const carimbo = 'ensaio ' + Date.now().toString(36).replace(/\d/g, '').slice(-5);
+  await passo('negativa', { accao: 'negativa', texto: carimbo + ' gratis', correspondencia: 'PHRASE', nivel: 'campanha', campanha: urgente._id });
+
+  // As palavras-chave (fase 4): criar, CPC, correspondência, remover.
+  await passo('palavra nova', { accao: 'palavra', texto: carimbo, correspondencia: 'EXACT', grupo: envio._id, campanha: urgente._id });
+  const achar = (m: string) => db.collection<DocPalavra>('palavras').findOne({ grupo: envio._id, texto: carimbo, correspondencia: m, estado: { $ne: 'REMOVED' } }, comPrazo());
+  const exacta = await achar('EXACT');
+  if (!exacta) {
+    falhas++;
+    log('FALHA a palavra nova não ficou na BD local');
+  } else {
+    await passo('CPC', { accao: 'cpc', id: exacta._id, euros: 1.35 });
+    await passo('CPC (voltar ao do grupo)', { accao: 'cpc', id: exacta._id, euros: null });
+    await passo('correspondência', { accao: 'correspondencia', id: exacta._id, correspondencia: 'PHRASE' });
+    const frase = await achar('PHRASE');
+    if (!frase) {
+      falhas++;
+      log('FALHA a palavra em frase não ficou na BD local');
+    } else {
+      await passo('remover (a nova)', { accao: 'remover', tipo: 'palavra', id: frase._id });
+    }
+    await passo('remover (a de antes)', { accao: 'remover', tipo: 'palavra', id: exacta._id });
+    // As removidas saem da BD local logo (a Google já não as devolve).
+    const restos = await db.collection<DocPalavra>('palavras').countDocuments({ grupo: envio._id, texto: { $regex: '^ensaio ' } }, comPrazo());
+    if (restos) {
+      falhas++;
+      log('FALHA ficaram na BD local ' + restos + ' palavras do ensaio já removidas');
+    } else {
+      ok++;
+      log('ok    as removidas saíram da BD local');
+    }
+  }
 
   // O conflito: pré-visualiza, outra alteração muda a mesma coisa, e a primeira tem de ser recusada.
   try {

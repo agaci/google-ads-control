@@ -125,6 +125,91 @@ describe('os planos', () => {
 
   it('os travões nas Definições ficam dentro dos limites', () => {
     expect(configCompleta({}).travoes).toEqual(TRAVOES);
-    expect(configCompleta({ travoes: { orcamentoMax: 99999, subidaPct: 'x' } }).travoes).toEqual({ orcamentoMax: 5000, subidaPct: 50 });
+    expect(configCompleta({ travoes: { orcamentoMax: 99999, subidaPct: 'x', cpcMax: 2.555 } }).travoes).toEqual({ orcamentoMax: 5000, subidaPct: 50, cpcMax: 2.56 });
+    // Uma configuração gravada antes da fase 4 (sem o cpcMax) fica com o de omissão.
+    expect(configCompleta({ travoes: { orcamentoMax: 100, subidaPct: 30 } }).travoes.cpcMax).toBe(TRAVOES.cpcMax);
+  });
+});
+
+// A palavra-chave do grupo 22, critério 333, como a Google a devolve (com as outras do grupo).
+const palavraVivo = (over: Record<string, unknown> = {}, licitacao = 'MANUAL_CPC') => [
+  { campaign: { biddingStrategyType: licitacao }, adGroupCriterion: { criterionId: '333', status: 'ENABLED', negative: false, keyword: { text: 'Transportadoras', matchType: 'BROAD' }, cpcBidMicros: '1200000', effectiveCpcBidMicros: '1200000', ...over } },
+  { campaign: { biddingStrategyType: licitacao }, adGroupCriterion: { criterionId: '444', status: 'ENABLED', negative: false, keyword: { text: 'transportadoras', matchType: 'PHRASE' } } },
+];
+
+describe('as palavras-chave (fase 4)', () => {
+  it('os pedidos: CPC (vazio é o do grupo), correspondência e remover', () => {
+    expect(lerPedido({ accao: 'cpc', id: '22~333', euros: '1,5' })).toEqual({ accao: 'cpc', id: '22~333', euros: 1.5 });
+    expect(lerPedido({ accao: 'cpc', id: '22~333', euros: '' })).toEqual({ accao: 'cpc', id: '22~333', euros: null });
+    expect(typeof lerPedido({ accao: 'cpc', id: '22~333', euros: '0' })).toBe('string');
+    expect(lerPedido({ accao: 'cpc', id: '333', euros: '1' })).toBe('Identificador inválido.');
+    expect(lerPedido({ accao: 'correspondencia', id: '22~333', correspondencia: 'EXACT' })).toEqual({ accao: 'correspondencia', id: '22~333', correspondencia: 'EXACT' });
+    expect(lerPedido({ accao: 'correspondencia', id: '22~333', correspondencia: 'X' })).toBe('Correspondência inválida.');
+    expect(lerPedido({ accao: 'remover', tipo: 'palavra', id: '22~333' })).toEqual({ accao: 'remover', tipo: 'palavra', id: '22~333' });
+    expect(lerPedido({ accao: 'remover', tipo: 'campanha', id: '22' })).toBe('Tipo inválido.');
+  });
+
+  it('o CPC: micros, voltar ao do grupo, o máximo, a subida grande e a licitação automática', () => {
+    const p = lerPedido({ accao: 'cpc', id: '22~333', euros: '1,5' }) as Pedido;
+    const plano = planear(p, lerVivo(p, palavraVivo()), ctx);
+    expect(plano.servico).toBe('adGroupCriteria');
+    expect(plano.operacoes).toEqual([{ update: { resourceName: 'customers/1234567890/adGroupCriteria/22~333', cpcBidMicros: '1500000' }, updateMask: 'cpcBidMicros' }]);
+    expect(plano.titulo).toBe('Mudar o CPC máximo de transportadoras');
+    expect(plano.bloqueios).toEqual([]);
+    expect(plano.confirmarTambem).toBeNull();
+
+    const grupo = lerPedido({ accao: 'cpc', id: '22~333', euros: '' }) as Pedido;
+    expect(planear(grupo, lerVivo(grupo, palavraVivo()), ctx).operacoes).toEqual([{ update: { resourceName: 'customers/1234567890/adGroupCriteria/22~333' }, updateMask: 'cpcBidMicros' }]);
+    // Já usa o do grupo: não há nada a mudar.
+    expect(planear(grupo, lerVivo(grupo, palavraVivo({ cpcBidMicros: '0' })), ctx).bloqueios).toEqual(['O CPC máximo já é esse.']);
+
+    const alto = lerPedido({ accao: 'cpc', id: '22~333', euros: '12' }) as Pedido;
+    expect(planear(alto, lerVivo(alto, palavraVivo()), ctx).bloqueios[0]).toContain('Acima do CPC máximo');
+    const subida = lerPedido({ accao: 'cpc', id: '22~333', euros: '3' }) as Pedido;
+    expect(planear(subida, lerVivo(subida, palavraVivo()), ctx).confirmarTambem).toContain('150 %');
+
+    const auto = planear(p, lerVivo(p, palavraVivo({}, 'MAXIMIZE_CONVERSIONS')), ctx);
+    expect(auto.bloqueios[0]).toContain('licitação automática');
+  });
+
+  it('a correspondência: cria a nova e pausa a de agora, sem duplicar', () => {
+    const p = lerPedido({ accao: 'correspondencia', id: '22~333', correspondencia: 'EXACT' }) as Pedido;
+    const plano = planear(p, lerVivo(p, palavraVivo()), ctx);
+    expect(plano.operacoes).toEqual([
+      { create: { adGroup: 'customers/1234567890/adGroups/22', status: 'ENABLED', keyword: { text: 'transportadoras', matchType: 'EXACT' }, cpcBidMicros: '1200000' } },
+      { update: { resourceName: 'customers/1234567890/adGroupCriteria/22~333', status: 'PAUSED' }, updateMask: 'status' },
+    ]);
+    expect(plano.linhas.map((l) => l.campo)).toEqual(['Correspondência', 'Palavra nova', 'Palavra de agora']);
+    expect(plano.bloqueios).toEqual([]);
+
+    // Em frase já existe outra igual no grupo; e a de agora já é ampla.
+    const frase = lerPedido({ accao: 'correspondencia', id: '22~333', correspondencia: 'PHRASE' }) as Pedido;
+    expect(planear(frase, lerVivo(frase, palavraVivo()), ctx).bloqueios[0]).toContain('Já existe "transportadoras"');
+    const ampla = lerPedido({ accao: 'correspondencia', id: '22~333', correspondencia: 'BROAD' }) as Pedido;
+    expect(planear(ampla, lerVivo(ampla, palavraVivo()), ctx).bloqueios).toContain('A correspondência já é ampla.');
+
+    // Uma palavra em pausa: a nova nasce em pausa, e a de agora não se toca.
+    const pausada = planear(p, lerVivo(p, palavraVivo({ status: 'PAUSED' })), ctx);
+    expect(pausada.operacoes).toHaveLength(1);
+    expect((pausada.operacoes[0] as { create: { status: string } }).create.status).toBe('PAUSED');
+  });
+
+  it('remover: pede sempre a segunda confirmação, e não remove o que já não existe', () => {
+    const p = lerPedido({ accao: 'remover', tipo: 'palavra', id: '22~333' }) as Pedido;
+    const plano = planear(p, lerVivo(p, palavraVivo()), ctx);
+    expect(plano.operacoes).toEqual([{ remove: 'customers/1234567890/adGroupCriteria/22~333' }]);
+    expect(plano.confirmarTambem).toContain('não se desfaz');
+    expect(planear(p, lerVivo(p, []), ctx).bloqueios[0]).toContain('não existe');
+    expect(planear(p, lerVivo(p, palavraVivo({ status: 'REMOVED' })), ctx).bloqueios[0]).toContain('removida');
+  });
+
+  it('as outras palavras do grupo só entram na chave da correspondência', () => {
+    const p = lerPedido({ accao: 'cpc', id: '22~333', euros: '1,5' }) as Pedido;
+    const a = palavraVivo();
+    // A outra palavra igual foi removida entretanto: para a correspondência, isso muda tudo.
+    const b = [a[0], { ...a[1], adGroupCriterion: { ...a[1].adGroupCriterion, status: 'REMOVED' } }];
+    expect(chaveDoVivo(lerVivo(p, a))).toBe(chaveDoVivo(lerVivo(p, b)));
+    const c = lerPedido({ accao: 'correspondencia', id: '22~333', correspondencia: 'EXACT' }) as Pedido;
+    expect(chaveDoVivo(lerVivo(c, a))).not.toBe(chaveDoVivo(lerVivo(c, b)));
   });
 });
