@@ -56,9 +56,13 @@ export type Situacao = {
 /** O que o piloto pode propor. Fica de fora: remover campanhas e grupos (só à mão) e mostrar a quem se interessa. */
 const PODE_PROPOR = new Set(['estado', 'orcamento', 'negativa', 'palavra', 'cpc', 'correspondencia', 'remover', 'horario', 'zonas', 'presenca', 'anuncio']);
 
-/** Tira os campos a null (a IA manda todos; o lerPedido espera só os da alteração). */
+/**
+ * Tira os campos que a alteração não usa: a IA manda todos (o esquema estrito pede-os), vazios. Saem os null, os textos
+ * vazios e os euros a 0 (num CPC, 0 é "voltar ao do grupo", que o lerPedido lê da falta do valor). As listas e o
+ * sempre ficam: nas zonas, uma lista vazia de excluídas quer dizer "nenhuma".
+ */
 export function semNulos(o: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
+  return Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== null && v !== undefined && v !== '' && !(k === 'euros' && v === 0)));
 }
 
 /** O orçamento por dia que conta para o tecto: os orçamentos das campanhas activas, cada orçamento partilhado uma vez. */

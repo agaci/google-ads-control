@@ -159,7 +159,7 @@ describe('as regras das propostas', () => {
     const [a, b] = avaliar([pausar(), prop({ accao: 'orcamento', campanha: '10', euros: 55 })], s, cfg());
     expect(descrever(a.pedido, a.bruto, s)).toBe('Pausar a palavra-chave "estafeta lisboa" (URGENTE)');
     expect(descrever(b.pedido, b.bruto, s)).toMatch(/^Orçamento de URGENTE: 50,00 € → 55,00 € por dia$/);
-    expect(semNulos({ a: 1, b: null, c: undefined })).toEqual({ a: 1 });
+    expect(semNulos({ a: 1, b: null, c: undefined, d: '', euros: 0, excluir: [], sempre: false })).toEqual({ a: 1, excluir: [], sempre: false });
   });
 });
 
@@ -186,6 +186,31 @@ describe('os anúncios do piloto', () => {
     expect(mesmoPedido(p, { ...(p as Extract<typeof p, { accao: 'anuncio' }>), grupo: '222' })).toBe(false);
     const pausa = avaliar([pausar()], situacao(), cfg())[0].pedido!;
     expect(mesmoPedido(pausa, { accao: 'estado', tipo: 'palavra', id: PALAVRA, estado: 'ENABLED' })).toBe(false);
+  });
+});
+
+describe('os campos vazios da IA', () => {
+  // Como a IA os manda: todos os campos, os que não usa vazios.
+  const vazio = { tipo: '', id: '', estado: '', campanha: '', grupo: '', euros: 0, texto: '', correspondencia: '', nivel: '', sempre: false, intervalos: [], incluir: [], excluir: [], presenca: '', titulos: [], descricoes: [], url: '', caminho1: '', caminho2: '' };
+  it('dão os pedidos certos', () => {
+    const r = avaliar(
+      [
+        prop({ ...vazio, accao: 'estado', tipo: 'palavra', id: PALAVRA, estado: 'PAUSED' }),
+        prop({ ...vazio, accao: 'cpc', id: OUTRA, euros: 0 }),
+        prop({ ...vazio, accao: 'negativa', texto: 'emprego', correspondencia: 'PHRASE', nivel: 'campanha', campanha: '10' }),
+        prop({ ...vazio, accao: 'zonas', campanha: '10', incluir: ['20874'] }),
+        prop({ ...vazio, accao: 'horario', campanha: '10', sempre: true }),
+      ],
+      situacao(),
+      cfg(),
+    );
+    expect(r.map((x) => x.pedido)).toEqual([
+      { accao: 'estado', tipo: 'palavra', id: PALAVRA, estado: 'PAUSED' },
+      { accao: 'cpc', id: OUTRA, euros: null },
+      { accao: 'negativa', texto: 'emprego', correspondencia: 'PHRASE', nivel: 'campanha', campanha: '10' },
+      { accao: 'zonas', campanha: '10', incluir: ['20874'], excluir: [] },
+      { accao: 'horario', campanha: '10', sempre: true, intervalos: [] },
+    ]);
   });
 });
 

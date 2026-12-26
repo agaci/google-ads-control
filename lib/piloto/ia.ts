@@ -19,10 +19,16 @@ export class ErroIA extends Error {}
 
 export type RespostaIA = { resumo: string; situacao: string; propostas: PropostaIA[]; vigiar: string[] };
 
-const nulo = <T extends object>(s: T) => ({ anyOf: [s, { type: 'null' }] });
 const texto = { type: 'string' };
+const lista = { type: 'array', items: texto };
+/** Um texto de uma lista fixa, ou vazio quando a alteração não o usa. */
+const opcao = (xs: string[]) => ({ type: 'string', enum: ['', ...xs] });
 
-/** O pedido de alteração: os campos de todas as alterações, a null os que não se usam (o esquema estrito pede todos). */
+/**
+ * O pedido de alteração: os campos de todas as alterações. O esquema estrito pede todos; os que a alteração não usa vão
+ * vazios ('' , 0, []), não a null: a API aceita no máximo 16 campos com null ou anyOf (o compilador do esquema fica caro).
+ * As regras tiram os vazios antes de validar (semNulos, regras.ts).
+ */
 const PEDIDO = {
   type: 'object',
   additionalProperties: false,
@@ -32,28 +38,28 @@ const PEDIDO = {
   ],
   properties: {
     accao: { type: 'string', enum: ['estado', 'orcamento', 'negativa', 'palavra', 'cpc', 'correspondencia', 'remover', 'horario', 'zonas', 'presenca', 'anuncio'] },
-    tipo: nulo({ type: 'string', enum: ['campanha', 'grupo', 'palavra', 'anuncio'] }),
-    id: nulo(texto),
-    estado: nulo({ type: 'string', enum: ['ENABLED', 'PAUSED'] }),
-    campanha: nulo(texto),
-    grupo: nulo(texto),
-    euros: nulo({ type: 'number' }),
-    texto: nulo(texto),
-    correspondencia: nulo({ type: 'string', enum: ['EXACT', 'PHRASE', 'BROAD'] }),
-    nivel: nulo({ type: 'string', enum: ['campanha', 'grupo'] }),
-    sempre: nulo({ type: 'boolean' }),
-    intervalos: nulo({
+    tipo: opcao(['campanha', 'grupo', 'palavra', 'anuncio']),
+    id: texto,
+    estado: opcao(['ENABLED', 'PAUSED']),
+    campanha: texto,
+    grupo: texto,
+    euros: { type: 'number' },
+    texto,
+    correspondencia: opcao(['EXACT', 'PHRASE', 'BROAD']),
+    nivel: opcao(['campanha', 'grupo']),
+    sempre: { type: 'boolean' },
+    intervalos: {
       type: 'array',
       items: { type: 'object', additionalProperties: false, required: ['dia', 'de', 'ate'], properties: { dia: { type: 'string', enum: [...DIAS] }, de: { type: 'integer' }, ate: { type: 'integer' } } },
-    }),
-    incluir: nulo({ type: 'array', items: texto }),
-    excluir: nulo({ type: 'array', items: texto }),
-    presenca: nulo({ type: 'string', enum: ['PRESENCE'] }),
-    titulos: nulo({ type: 'array', items: texto }),
-    descricoes: nulo({ type: 'array', items: texto }),
-    url: nulo(texto),
-    caminho1: nulo(texto),
-    caminho2: nulo(texto),
+    },
+    incluir: lista,
+    excluir: lista,
+    presenca: opcao(['PRESENCE']),
+    titulos: lista,
+    descricoes: lista,
+    url: texto,
+    caminho1: texto,
+    caminho2: texto,
   },
 };
 
@@ -95,12 +101,12 @@ Como decides:
 - No máximo 10 propostas, as mais importantes primeiro. Se não houver nada que valha a pena, não proponhas nada: é uma resposta boa.
 
 Cada proposta:
-- pedido: a alteração, com os ids exactamente como vêm nos dados e os campos que não usa a null. As alterações:
+- pedido: a alteração, com os ids exactamente como vêm nos dados. Os campos que a alteração não usa vão vazios: texto "", número 0, sempre false, listas []. As alterações:
   estado: {tipo: campanha|grupo|palavra|anuncio, id, estado: ENABLED|PAUSED}
   orcamento: {campanha, euros} (por dia)
   negativa: {texto, correspondencia, nivel: campanha|grupo, campanha, grupo (só se nivel grupo)}
   palavra: {texto, correspondencia, grupo, campanha} (uma palavra-chave nova)
-  cpc: {id (da palavra), euros}
+  cpc: {id (da palavra), euros} (euros 0: volta ao CPC do grupo)
   correspondencia: {id (da palavra), correspondencia}
   remover: {tipo: palavra, id}
   horario: {campanha, sempre: true} ou {campanha, sempre: false, intervalos: [{dia, de, ate}]} (horas inteiras, 0 a 24)

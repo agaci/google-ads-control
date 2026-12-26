@@ -57,8 +57,8 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   desta máquina pode ser preciso `export PATH="/c/Program Files/nodejs:$PATH"`).
 - `npm run dev` → http://localhost:3400. Configuração em `.env.local` (copiar de `.env.example`). `npm test`,
   `npm run typecheck`. Se o `npm test` falhar em todos os ficheiros com "Cannot read properties of undefined (reading
-  'config')" (acontece depois de mudar código), correr primeiro um ficheiro só (`npx vitest run tests/unit/escrita.test.ts`)
-  e depois a suite toda.
+  'config')" antes de correr qualquer teste: é do ambiente, vem e vai (a causa não se encontrou). Repetir, correr primeiro
+  um ficheiro só, ou parar o `next dev` e voltar a correr.
 - O `npm install` do zero falhou com "Cannot read properties of null (reading 'edgesOut')" (erro do npm 10). O
   `package-lock.json` partiu do da yourbox-next; ao juntar dependências, `npm install <pacote>`.
 - Estilo: os tokens e as classes `.ds-*` do YourBox Design System, copiados para `app/globals.css` (sem o CSS do
