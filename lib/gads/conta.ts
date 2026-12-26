@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 type ContaServico = { project_id: string; client_email: string; private_key: string };
 
 const ESCOPO = 'https://www.googleapis.com/auth/adwords';
+/** A Data Manager API (fase 5, o envio das conversões; docs/fase5-valor.md): a mesma conta de serviço, outro âmbito. */
+export const ESCOPO_DATA_MANAGER = 'https://www.googleapis.com/auth/datamanager';
 const URL_TOKEN = 'https://oauth2.googleapis.com/token';
 
 export type EstadoConta =
@@ -45,28 +47,29 @@ export function clienteId(): string | null {
 const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 
 /** JWT assinado para pedir o token de acesso (exportado para os testes). */
-export function jwtDaConta(c: ContaServico, agora = Math.floor(Date.now() / 1000)): string {
+export function jwtDaConta(c: ContaServico, agora = Math.floor(Date.now() / 1000), escopo = ESCOPO): string {
   const cabecalho = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const corpo = b64url(JSON.stringify({ iss: c.client_email, scope: ESCOPO, aud: URL_TOKEN, iat: agora, exp: agora + 3600 }));
+  const corpo = b64url(JSON.stringify({ iss: c.client_email, scope: escopo, aud: URL_TOKEN, iat: agora, exp: agora + 3600 }));
   const assinatura = createSign('RSA-SHA256').update(cabecalho + '.' + corpo).sign(c.private_key);
   return cabecalho + '.' + corpo + '.' + b64url(assinatura);
 }
 
-let acesso: { token: string; expira: number } | null = null;
+const acessos = new Map<string, { token: string; expira: number }>();
 
-/** Token de acesso OAuth2 válido (pede um novo quando faltar menos de um minuto). */
-export async function tokenDeAcesso(): Promise<string> {
+/** Token de acesso OAuth2 válido para o âmbito (pede um novo quando faltar menos de um minuto). */
+export async function tokenDeAcesso(escopo = ESCOPO): Promise<string> {
+  const acesso = acessos.get(escopo);
   if (acesso && acesso.expira > Date.now() + 60_000) return acesso.token;
   const e = estadoConta();
   if (!e.ok || !conta) throw new Error(e.ok ? 'Conta de serviço por ler' : e.motivo);
   const r = await fetch(URL_TOKEN, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwtDaConta(conta) }),
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwtDaConta(conta, undefined, escopo) }),
     signal: AbortSignal.timeout(10_000),
   });
   const j = (await r.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
   if (!r.ok || !j.access_token) throw new Error('A Google recusou a conta de serviço: ' + (j.error_description ?? j.error ?? r.status));
-  acesso = { token: j.access_token, expira: Date.now() + (j.expires_in ?? 3600) * 1000 };
-  return acesso.token;
+  acessos.set(escopo, { token: j.access_token, expira: Date.now() + (j.expires_in ?? 3600) * 1000 });
+  return j.access_token;
 }

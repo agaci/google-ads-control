@@ -3,6 +3,7 @@
 // do registo do dashboard de leads): não gasta quota.
 
 import { ListaAlertas } from '../_comuns/Alertas';
+import Clientes from './Clientes';
 import { NOMES } from '@/lib/gads/campanhas';
 import { euros, inteiro, pct, umaCasa } from '@/lib/formato';
 import type { DocAccao, ResumoCarregamentos } from '@/lib/sync/consultas';
@@ -130,6 +131,8 @@ export default async function Conversoes() {
       {contam.map((a) => (
         <Accao key={a._id} a={a} />
       ))}
+
+      <Clientes />
 
       <div className="ds-card">
         <h2 className="ds-card-title">

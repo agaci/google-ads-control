@@ -75,6 +75,10 @@ services:
       # o piloto não corre e o resto sim. PILOTO_MODELO muda o modelo (por omissão claude-opus-5-5).
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       PILOTO_MODELO: ${PILOTO_MODELO:-}
+      # A fase 5 (docs/fase5-valor.md): os clientes novos, com a margem, na acção "Cliente Yourbox" pela Data Manager API.
+      # O id da acção (7964209175 na conta real); sem ele, não corre. Sem CONVERSOES_ENVIO=ligado, só a pré-visualização.
+      CONVERSOES_CLIENTE_ACCAO: ${CONVERSOES_CLIENTE_ACCAO:-}
+      CONVERSOES_ENVIO: ${CONVERSOES_ENVIO:-}
       # O piloto no modo sozinho aplica pelo mesmo caminho das alterações à mão: na conta REAL, só com isto no .env.
       PERMITIR_ESCRITA_REAL: ${PERMITIR_ESCRITA_REAL:-}
       NODE_OPTIONS: --max-old-space-size=192

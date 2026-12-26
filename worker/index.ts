@@ -8,6 +8,10 @@
 // npm run worker -- --uma --longa   força a leitura dos últimos 30 dias
 // npm run worker -- --uma --negocio força o retorno (as leads do dashboard de leads, os clientes e os serviços)
 // npm run worker -- --uma --piloto  força uma volta do piloto (a IA; em sombra, se estiver desligado)
+// npm run worker -- --uma --conversoes [--validar] [--limite=5]   o envio dos clientes à Google (fase 5), já
+//
+// Depois de cada volta do retorno, o envio das conversões "Cliente Yourbox" (fase 5, lib/conversoes): sempre a
+// pré-visualização, e o envio a sério só com CONVERSOES_ENVIO=ligado. De hora a hora, o estado dos pedidos enviados.
 //
 // E uma vez por dia, à hora das Definições, o piloto automático (lib/piloto/piloto.ts): a IA lê os resultados, propõe
 // ou aplica as alterações conforme o modo, e manda o relatório.
@@ -21,6 +25,8 @@ import { garantirIndicesAvisos } from '@/lib/avisos/servidor';
 import { vigiar } from '@/lib/vigia/vigiar';
 import { correrPilotoJa, talvezPiloto } from '@/lib/piloto/piloto';
 import { iaConfigurada } from '@/lib/piloto/ia';
+import { accaoClientes } from '@/lib/conversoes/datamanager';
+import { enviarClientes, envioLigado, garantirIndicesConversoes, verificarPedidos } from '@/lib/conversoes/enviar';
 import { garantirIndicesPiloto } from '@/lib/piloto/relatorios';
 import type { DocRelatorio } from '@/lib/piloto/relatorios';
 
@@ -74,6 +80,31 @@ async function talvezNegocio(forcar: boolean) {
     log('retorno ok: ' + r.recebidas + ' leads do dashboard, ' + r.leads + ' no último ano, ' + r.comClique + ' com clique, ' + r.clientes + ' clientes com serviços');
   } catch (x) {
     log('retorno falhou:', msg(x));
+    return;
+  }
+  await conversoes();
+}
+
+async function conversoes(o: { validar?: boolean; limite?: number } = {}) {
+  if (!accaoClientes()) return;
+  try {
+    const r = await comTrinco('conversoes', 10 * 60_000, () => enviarClientes(o));
+    if (!r) return log('conversões já a correr noutro lado');
+    log('conversões (' + r.estado + '): ' + r.novas + ' clientes novos, ' + r.ajustes + ' ajustes, ' + r.valor + ' €' + (r.pedidos.length ? '; pedidos ' + r.pedidos.join(', ') : ''));
+  } catch (x) {
+    log('conversões falharam:', msg(x));
+  }
+}
+
+let ultimaVerificacao = 0;
+async function talvezVerificar() {
+  if (!accaoClientes() || Date.now() - ultimaVerificacao < 3600_000) return;
+  ultimaVerificacao = Date.now();
+  try {
+    const r = await verificarPedidos();
+    if (r.verificados) log('conversões: ' + r.verificados + ' pedidos verificados, ' + r.recusadas + ' recusadas');
+  } catch (x) {
+    log('verificação das conversões falhou:', msg(x));
   }
 }
 
@@ -106,6 +137,7 @@ async function volta(forcar?: TipoSync, negocio = false) {
       const fez = await talvezSincronizar(forcar);
       await talvezNegocio(negocio);
       await talvezDoPiloto();
+      await talvezVerificar();
       if (fez) return talvezVigiar(true);
     } catch (e) {
       log('sincronização falhou:', msg(e));
@@ -134,7 +166,13 @@ if (args.includes('--uma')) {
     await garantirIndices();
     await garantirIndicesAvisos();
     await garantirIndicesPiloto();
-    if (args.includes('--piloto')) {
+    await garantirIndicesConversoes();
+    if (args.includes('--conversoes')) {
+      const limite = Number(args.find((a) => a.startsWith('--limite='))?.slice(9));
+      await conversoes({ validar: args.includes('--validar'), ...(Number.isFinite(limite) ? { limite } : {}) });
+      ultimaVerificacao = 0;
+      await talvezVerificar();
+    } else if (args.includes('--piloto')) {
       try {
         logPiloto(await correrPilotoJa('worker --piloto'));
       } catch (x) {
@@ -149,8 +187,8 @@ if (args.includes('--uma')) {
     await fechar();
   }
 } else {
-  log('a arrancar: sincronização de ' + SYNC_MS / 60_000 + ' em ' + SYNC_MS / 60_000 + ' min, vigia de 15 em 15 min, ' + (configLeads() ? 'retorno de 6 em 6 h' : 'retorno desligado (falta o GADS_LEADS_TOKEN)') + ', ' + (iaConfigurada() ? 'piloto com IA' : 'piloto sem IA (falta a ANTHROPIC_API_KEY)'));
-  await Promise.all([garantirIndices(), garantirIndicesAvisos(), garantirIndicesPiloto()]).catch((e) => log('índices por fazer (' + msg(e) + ')'));
+  log('a arrancar: sincronização de ' + SYNC_MS / 60_000 + ' em ' + SYNC_MS / 60_000 + ' min, vigia de 15 em 15 min, ' + (configLeads() ? 'retorno de 6 em 6 h' : 'retorno desligado (falta o GADS_LEADS_TOKEN)') + ', ' + (iaConfigurada() ? 'piloto com IA' : 'piloto sem IA (falta a ANTHROPIC_API_KEY)') + ', ' + (!accaoClientes() ? 'conversões dos clientes desligadas' : envioLigado() ? 'conversões dos clientes a enviar' : 'conversões dos clientes em ensaio (só a pré-visualização)'));
+  await Promise.all([garantirIndices(), garantirIndicesAvisos(), garantirIndicesPiloto(), garantirIndicesConversoes()]).catch((e) => log('índices por fazer (' + msg(e) + ')'));
   ciclo();
   setInterval(ciclo, 60_000);
   for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => process.exit(0));

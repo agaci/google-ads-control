@@ -120,6 +120,22 @@ async function contaParaVigia(): Promise<Pick<EntradaVigia, 'limitadas' | 'repro
   };
 }
 
+/** Fase 5: o erro da última volta do envio dos clientes e as recusas da Google dos últimos 3 dias (null se não corre). */
+async function envioDosClientes(agora: Date): Promise<EntradaVigia['envioClientes']> {
+  const db = await dbGads();
+  const [e, pedidos] = await Promise.all([
+    db.collection<{ _id: string; erro?: string | null }>('estado').findOne({ _id: 'conversoes' }, comPrazo()),
+    db
+      .collection<{ _id: string; em: Date; erros?: { motivo: string; n: number }[] }>('pedidosConversoes')
+      .find({ em: { $gte: new Date(agora.getTime() - 3 * 86_400_000) }, 'erros.0': { $exists: true } }, comPrazo())
+      .toArray(),
+  ]);
+  if (!e) return null;
+  const recusas = new Map<string, number>();
+  for (const p of pedidos) for (const x of p.erros ?? []) recusas.set(x.motivo, (recusas.get(x.motivo) ?? 0) + x.n);
+  return { erro: e.erro ?? null, recusas: [...recusas].map(([motivo, n]) => ({ motivo, n })) };
+}
+
 /** Uma volta da vigia. */
 export async function vigiar(agora = new Date()): Promise<ResultadoVigia> {
   const desde = somarDias(diaLisboa(agora), -40);
@@ -133,8 +149,8 @@ export async function vigiar(agora = new Date()): Promise<ResultadoVigia> {
   } catch (e) {
     csv = 'erro: ' + (e instanceof Error ? e.message : String(e));
   }
-  const { limitadas, reprovados } = await contaParaVigia();
-  const condicoes = avaliar({ agora, dias, accoes, pedidosCsv, ultimaSyncOk: estado?.ultimaOk ?? null, limitadas, reprovados, config: config.vigia });
+  const [{ limitadas, reprovados }, envioClientes] = await Promise.all([contaParaVigia(), envioDosClientes(agora)]);
+  const condicoes = avaliar({ agora, dias, accoes, pedidosCsv, ultimaSyncOk: estado?.ultimaOk ?? null, limitadas, reprovados, envioClientes, config: config.vigia });
   const { novos, fechados } = await aplicarCondicoes(condicoes, agora);
   await (await dbGads()).collection<{ _id: string }>('estado').updateOne(
     { _id: 'vigia' },

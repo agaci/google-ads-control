@@ -48,6 +48,8 @@ export type EntradaVigia = {
   /** As campanhas activas limitadas pelo orçamento (o estado principal da Google), e os anúncios activos reprovados. */
   limitadas?: { id: string; nome: string }[];
   reprovados?: { id: string; campanha: string; grupo: string; titulo: string; politicas: string[] }[];
+  /** Fase 5: o envio dos clientes à Google (lib/conversoes). O erro da última volta e as recusas dos últimos 3 dias. */
+  envioClientes?: { erro: string | null; recusas: { motivo: string; n: number }[] } | null;
   config?: ConfigVigia;
 };
 
@@ -240,6 +242,25 @@ export function avaliar(e: EntradaVigia): Condicao[] {
         texto: 'O pedido de ' + quando(ultimo.at) + ' não levou nenhuma conversão, depois de um dia útil.',
       });
     }
+  }
+
+  // 5. O envio dos clientes à Google (fase 5).
+  if (e.envioClientes?.erro) {
+    out.push({
+      chave: 'clientes-envio',
+      nivel: 'aviso',
+      titulo: 'O envio dos clientes à Google falhou',
+      texto: 'A última volta do envio das conversões "Cliente Yourbox" falhou: ' + e.envioClientes.erro.slice(0, 300),
+    });
+  }
+  const recusas = (e.envioClientes?.recusas ?? []).filter((x) => x.n > 0);
+  if (recusas.length) {
+    out.push({
+      chave: 'clientes-recusas',
+      nivel: 'aviso',
+      titulo: 'A Google recusou conversões de clientes',
+      texto: 'Nos últimos 3 dias: ' + recusas.map((x) => x.n + ' por ' + x.motivo).join(', ') + '. As recusadas não se voltam a mandar.',
+    });
   }
 
   return out;

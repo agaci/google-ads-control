@@ -16,6 +16,8 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
 - `docs/fase3-retorno.md`: o retorno real (cliques, leads, clientes, serviços, margem), a rota do dashboard de leads.
 - `docs/plano-piloto.md`: as fases 4 a 7 (alterações à mão, conversões com valor, previsão, piloto automático) e as
   decisões do Helder de 26/12/2026.
+- `docs/fase5-valor.md`: o valor real dos clientes na Google (a acção "Cliente Yourbox" pela Data Manager API) e as
+  decisões do Helder de 26/12/2026.
 - `docs/piloto.md`: o piloto automático (a IA lê os resultados, propõe ou aplica conforme o modo, e faz sempre um
   relatório com o que mudou e porquê).
 - `deploy/comgo/LEIA-ME.md`: a instalação no servidor.
@@ -40,8 +42,9 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   dele deixam (`lib/piloto/regras.ts`), dentro dos limites das Definições e pelo mesmo caminho da escrita à mão.
   Remover campanhas e grupos, os horários, as zonas e os anúncios pedem sempre uma pessoa.
 - **Não mexer na licitação nem no CPA alvo sem conversões a entrar** (diagnóstico de 14/12/2026 no dashboard de leads).
-- **Uma só fonte de conversões para a Google.** Quando o envio passar para cá (fase 3), a Programação do CSV desliga-se
-  no mesmo dia.
+- **Uma só fonte para cada acção de conversão.** A "Lead Yourbox" vem do CSV do dashboard de leads; a "Cliente Yourbox"
+  (fase 5, secundária) vem desta app, pela Data Manager API. Se a "Lead Yourbox" passar para cá, a Programação do CSV
+  desliga-se no mesmo dia.
 - **Quota**: no nível Explorer há 2 880 operações por 24 h (cada consulta conta uma; cada item alterado conta um). O
   ecrã deve ler da nossa BD; ao vivo, só quando se pede ou depois de uma escrita.
 - **Prazos em todas as chamadas** à BD e à Google. As rotas nunca respondem 502 nem 504 (a Cloudflare troca-as pela
@@ -57,8 +60,9 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   desta máquina pode ser preciso `export PATH="/c/Program Files/nodejs:$PATH"`).
 - `npm run dev` → http://localhost:3400. Configuração em `.env.local` (copiar de `.env.example`). `npm test`,
   `npm run typecheck`. Se o `npm test` falhar em todos os ficheiros com "Cannot read properties of undefined (reading
-  'config')" antes de correr qualquer teste: é do ambiente, vem e vai (a causa não se encontrou). Repetir, correr primeiro
-  um ficheiro só, ou parar o `next dev` e voltar a correr.
+  'config')" antes de correr qualquer teste: é do ambiente e aparece depois de mudar código (a causa não se encontrou).
+  O que costuma resolver: correr a partir de `cd C:/projetos/Google-Ads` (C maiúsculo), correr primeiro um ficheiro só,
+  ou parar o `next dev`.
 - O `npm install` do zero falhou com "Cannot read properties of null (reading 'edgesOut')" (erro do npm 10). O
   `package-lock.json` partiu do da yourbox-next; ao juntar dependências, `npm install <pacote>`.
 - Estilo: os tokens e as classes `.ds-*` do YourBox Design System, copiados para `app/globals.css` (sem o CSS do
@@ -81,6 +85,11 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   `mutar()` nunca se chama sem `exigirEscrita()`. A conta de teste corre à parte: `npm run teste:dev` (porta 3401, BD
   `yb_gads_teste`, `.env.teste.local`, conta 505-885-2141) e `npm run teste:worker`; `npm run teste:preparar` cria lá as campanhas
   de ensaio e `npm run teste:ensaio` passa cada alteração pelo caminho completo e desfaz (correr depois de mexer na escrita).
+- As conversões dos clientes (fase 5, `lib/conversoes/`): `escolher.ts` (puro: os clientes novos com margem, os
+  ajustes), `datamanager.ts` (a Data Manager API por REST, âmbito `auth/datamanager`; a Google Ads API já não aceita
+  conversões offline de integrações novas), `enviar.ts` (no worker, depois do retorno: sempre a pré-visualização, e o
+  envio a sério só com `CONVERSOES_ENVIO=ligado`; colecções `conversoesEnviadas` e `pedidosConversoes`). Testes em
+  `tests/unit/conversoes.test.ts`.
 - O piloto (`lib/piloto/`): `config.ts` (puro, as Definições), `regras.ts` (puro: o que se faz com cada proposta),
   `dados.ts` (o que vai para a IA, da nossa BD), `ia.ts` (a Claude pela API da Anthropic, com o SDK
   `@anthropic-ai/sdk`, resposta num JSON com esquema), `piloto.ts` (a volta, no worker), `relatorios.ts` (colecção
