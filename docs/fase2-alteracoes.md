@@ -1,6 +1,7 @@
 # Fase 2: alterar a conta com segurança
 
-Desde 24/12/2026, a app já sabe fazer alterações na conta Google Ads. Por agora, só numa **conta de teste** da Google.
+Desde 24/12/2026, a app já sabe fazer alterações na conta Google Ads. Por agora, só numa **conta de teste** da Google
+(criada e experimentada a 26/12/2026: ver "A conta de teste, feita").
 Na conta real, os botões não aparecem e a app recusa as alterações, até se decidir ligar a escrita lá (no fim deste
 documento).
 
@@ -72,6 +73,25 @@ dinheiro.
 
 A app da conta real continua em http://localhost:3400, com a sua BD. As duas partilham o cookie de sessão de
 `localhost`, por isso entrar numa fecha a sessão da outra.
+
+## A conta de teste, feita (26/12/2026)
+
+- Com um Gmail só para os testes (o Helder sabe qual): a conta de gestor de teste **Yourbox Testes MCC (516-712-1609)**,
+  dentro dela uma segunda de gestor criada sem querer (596-729-7719, vazia), e a conta de cliente de teste
+  **Yourbox teste (505-885-2141)**, com a conta de serviço em acesso Padrão. Nas contas de teste, o Google Ads mostra
+  "(Fechado)" e uma bolinha vermelha, e a faturação dá "não suportada": é normal.
+- O acesso tem de ser dado na conta de cliente: a app ainda não entra por uma conta de gestor (`login-customer-id`).
+- `.env.teste.local`: `GADS_CLIENTE_ID=505-885-2141`.
+- `npm run teste:preparar` (`scripts/preparar-teste.ts`) criou pela API, depois de a guarda confirmar
+  `customer.test_account`: «Teste - URGENTE» (20 €/dia, activa, negativa "emprego", grupos "Envio urgente" e
+  "Transportadora") e «Teste - EMPRESAS» (8 €/dia, em pausa, grupos "Empresas de transporte" e "Preços"), com 10
+  palavras-chave das três correspondências e um anúncio por grupo. Se as campanhas já existirem, não cria nada.
+- `npm run teste:ensaio` (`scripts/ensaio-escrita.ts`) passa cada alteração pelo caminho completo da app (guarda,
+  pré-visualização, registo, aplicar com o estado relido, BD local) e desfaz o que se pode desfazer. A 26/12: 15 ok,
+  0 falhas. Activar e pausar campanha, grupo, palavra e anúncio; orçamento; negativa; palavra nova; e o conflito (uma
+  pré-visualização é recusada se a conta mudar entretanto). Gasta cerca de 60 operações.
+- A Google não deixa experimentar numa conta de teste as simulações de lances nem o envio de conversões: essas partes
+  (fases 5 e 6) provam-se de outra maneira.
 
 ## Mais tarde: ligar a escrita na conta real
 

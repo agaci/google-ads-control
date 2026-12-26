@@ -14,6 +14,8 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   conversões.
 - `docs/fase2-alteracoes.md`: as alterações (pré-visualizar, confirmar, registo), os travões, a conta de teste.
 - `docs/fase3-retorno.md`: o retorno real (cliques, leads, clientes, serviços, margem), a rota do dashboard de leads.
+- `docs/plano-piloto.md`: as fases 4 a 7 (alterações à mão, conversões com valor, previsão, piloto automático) e as
+  decisões do Helder de 26/12/2026.
 - `deploy/comgo/LEIA-ME.md`: a instalação no servidor.
 - Projectos vizinhos (ler; só mexer quando combinado):
   - `C:\projects\yourbox-next`: a plataforma, o modelo técnico e visual (o `CLAUDE.md` dela tem as regras de que
@@ -30,7 +32,9 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
   recusa outro host sem `PERMITIR_BD_REMOTA=sim`.
 - **A conta Google Ads é real, mesmo em desenvolvimento.** Ler à vontade, dentro da quota. Escrever (fase 2) só numa
   conta de teste, e sempre com pré-visualização (`validateOnly`), confirmação com o antes e o depois, e registo.
-- **Nada escreve sozinho** nas primeiras fases: os alertas, as regras e a IA informam e propõem; as pessoas decidem.
+- **Nada escreve sozinho** nas primeiras fases: os alertas, as regras e a IA informam e propõem; as pessoas decidem. Até à fase 7
+  (`docs/plano-piloto.md`): o piloto só opera sozinho depois do modo sombra e do de aprovação, dentro dos limites das
+  Definições.
 - **Não mexer na licitação nem no CPA alvo sem conversões a entrar** (diagnóstico de 14/12/2026 no dashboard de leads).
 - **Uma só fonte de conversões para a Google.** Quando o envio passar para cá (fase 3), a Programação do CSV desliga-se
   no mesmo dia.
@@ -67,7 +71,8 @@ Yourbox ou com login directo. Só para os administradores da Yourbox.
 - A escrita (fase 2, `lib/escrita/`): `accoes.ts` (puro: os pedidos, o plano, os travões), `executar.ts` (prever com
   validateOnly, aplicar, registo em `escritas`), `guarda.ts` (só conta de teste, salvo `PERMITIR_ESCRITA_REAL=sim`).
   `mutar()` nunca se chama sem `exigirEscrita()`. A conta de teste corre à parte: `npm run teste:dev` (porta 3401, BD
-  `yb_gads_teste`, `.env.teste.local`) e `npm run teste:worker`.
+  `yb_gads_teste`, `.env.teste.local`, conta 505-885-2141) e `npm run teste:worker`; `npm run teste:preparar` cria lá as campanhas
+  de ensaio e `npm run teste:ensaio` passa cada alteração pelo caminho completo e desfaz (correr depois de mexer na escrita).
 - O registo dos pedidos da Google ao CSV (`conversionExportLog`) é do dashboard de leads: só se lê (`dbLeads()`).
 - O retorno (fase 3, `lib/negocio/`): `atribuir.ts` (puro: lead → cliente → serviços), `negocio.ts` (de 6 em 6 h no
   worker: pede as leads ao dashboard de leads com `GADS_LEADS_TOKEN`, junta os `cliques` do click_view e lê na weby os

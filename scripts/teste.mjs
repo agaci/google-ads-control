@@ -3,6 +3,8 @@
 //
 //   npm run teste:dev       a app em http://localhost:3401
 //   npm run teste:worker    uma volta do worker (sincroniza a conta de teste e vigia)
+//   npm run teste:preparar  cria na conta de teste as campanhas para experimentar (scripts/preparar-teste.ts)
+//   npm run teste:ensaio    passa cada alteração pelo caminho completo da app, e desfaz (scripts/ensaio-escrita.ts)
 //
 // Lê o .env.local e por cima o .env.teste.local (fora do git), que tem de ter o GADS_CLIENTE_ID da conta de teste
 // (docs/fase2-alteracoes.md). As variáveis já definidas no ambiente ganham às dos ficheiros (o Next faz o mesmo).
@@ -15,6 +17,7 @@ function lerEnv(ficheiro) {
   return Object.fromEntries(
     readFileSync(ficheiro, 'utf8')
       .split(/\r?\n/)
+      .map((l) => l.trim())
       .filter((l) => /^[A-Z_][A-Z0-9_]*=/.test(l))
       .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]),
   );
@@ -37,7 +40,9 @@ const modo = process.argv[2];
 const [cmd, args] =
   modo === 'worker'
     ? ['node', ['--enable-source-maps', '.worker/worker.mjs', '--uma', ...process.argv.slice(3)]]
+    : modo === 'preparar' || modo === 'ensaio'
+    ? ['node', ['--enable-source-maps', '.worker/' + (modo === 'preparar' ? 'preparar-teste' : 'ensaio-escrita') + '.mjs']]
     : ['npx', ['next', 'dev', '-p', '3401']];
-console.log('Conta de teste ' + env.GADS_CLIENTE_ID + ', BD ' + env.MONGO_BD_GADS + (modo === 'worker' ? '' : ', http://localhost:3401'));
+console.log('Conta de teste ' + env.GADS_CLIENTE_ID + ', BD ' + env.MONGO_BD_GADS + (modo !== 'dev' && modo ? '' : ', http://localhost:3401'));
 const p = spawn(cmd, args, { env, stdio: 'inherit', shell: process.platform === 'win32' });
 p.on('exit', (c) => process.exit(c ?? 0));
